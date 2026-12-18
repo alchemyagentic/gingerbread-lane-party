@@ -439,6 +439,8 @@
     btnPanLeft.classList.toggle('is-hidden', isInterior || activeDistrict === 0);
     btnPanRight.classList.toggle('is-hidden', isInterior || activeDistrict >= count - 1);
 
+    window.HolidayAudio.setDistrictTrack(isInterior ? 'interior' : districts[activeDistrict]?.id);
+
     if (!quiet) {
       if (isInterior) showBanner('🔥 Cozy inside the Gingerbread Hearth!', 2200);
       else if (districts[activeDistrict]) showBanner(`${districts[activeDistrict].emoji || '✨'} ${districts[activeDistrict].name}`, 2000);
@@ -573,6 +575,11 @@
       if (!isInterior && targetDist !== activeDistrict) goToDistrict(targetDist, { quiet: true });
       spawnSparkleBurst(worldXToViewportPercent(char.x), char.y - 12, 30);
       window.HolidayAudio.playArrival();
+      window.HolidayAudio.playAnnouncement(
+        char.subjectType === 'pet'
+          ? `Ho Ho Ho! Give a big North Pole Nashville welcome to ${char.name} the good pup!`
+          : `Ho Ho Ho! Welcome to ${appState?.partyTitle || 'Langtry and Friends'}, ${char.name}!`
+      );
       showBanner(
         char.subjectType === 'pet'
           ? `🐾 Welcome ${char.name} the Good Pup to ${appState.partyTitle}! 🎄`
@@ -802,6 +809,7 @@
 
   function triggerGiftDrop() {
     triggerSantaFlyby();
+    window.HolidayAudio.playSantaHoHoHo();
     showBanner('🎁 SANTA PRESENT DROP! Tap the glowing gifts in the snow! 🛷', 4800);
 
     const surprises = [
@@ -825,6 +833,7 @@
         g.textContent = '🎁';
         g.onclick = () => {
           const s = surprises[Math.floor(Math.random() * surprises.length)];
+          window.HolidayAudio.playGiftOpen();
           spawnSparkleBurst(gx, gy, 32, ['#ffe291', '#ff6961', '#77dd77', '#ffffff']);
           showBanner(s.msg, 3400);
           s.fx();
@@ -839,7 +848,7 @@
   function triggerOpryJam() {
     if (!isInterior && activeDistrict !== 1) goToDistrict(1, { quiet: true });
     showBanner('🎸 LIVE AT THE NORTH POLE OPRY! Holiday Jam! 🎶', 4400);
-    window.HolidayAudio.playTreeSparkle();
+    window.HolidayAudio.playOpryJam();
     spawnMusicalNotes(78, 52, 14);
     spawnSparkleBurst(78, 55, 32);
     for (const entry of charDomMap.values()) triggerCharacterAction(entry.char.id, 'dance');
@@ -890,6 +899,7 @@
     dl.style.display = 'inline-flex';
     dl.textContent = '⬇️ Download Video';
 
+    window.HolidayAudio.duckMusic(true);
     window.HolidayAudio.playArrival();
     openModal('modal-premiere');
 
@@ -949,7 +959,10 @@
   function closeModal(id) {
     document.getElementById(id).classList.add('is-hidden');
     if (id === 'modal-spotlight') { spotlightCharId = null; document.getElementById('snowglobe-content').innerHTML = ''; }
-    if (id === 'modal-premiere') { document.getElementById('premiere-frame').innerHTML = ''; }
+    if (id === 'modal-premiere') {
+      document.getElementById('premiere-frame').innerHTML = '';
+      window.HolidayAudio.duckMusic(false);
+    }
   }
 
   function openSpotlight(id, initialTab = 'poses') {
@@ -1081,7 +1094,7 @@
     const chip = document.getElementById('ai-status-chip');
     if (aiStatus?.ready) {
       chip.classList.remove('is-off');
-      chip.textContent = `✨ Active: ${aiStatus.modelName} (Lip-Sync + 3D + World Expand)`;
+      chip.textContent = `✨ Active: ${aiStatus.modelName} (Lip-Sync + 3D + World${aiStatus.elevenLabsEnabled ? ' + ElevenLabs Audio' : ''})`;
     } else {
       chip.classList.add('is-off');
       chip.textContent = 'Connect FAL_KEY in Railway to enable AI Forge';
@@ -1316,7 +1329,7 @@
     document.getElementById('btn-postcard').addEventListener('click', capturePostcard);
 
     btnMusic.addEventListener('click', () => {
-      const playing = window.HolidayAudio.toggleMusic();
+      const playing = window.HolidayAudio.toggleMusic(isInterior ? 'interior' : districts[activeDistrict]?.id);
       btnMusic.classList.toggle('is-active', playing);
       btnMusic.textContent = playing ? '🔊 Music On' : '🎵 Music';
     });

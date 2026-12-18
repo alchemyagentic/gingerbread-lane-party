@@ -138,8 +138,24 @@ window.HolidayVoiceRecorder = (function () {
     return { stop, done: donePromise };
   }
 
-  // Playful dog squeaker toy chirp so dogs look right at the camera lens!
+  // Real ElevenLabs rubber dog squeaker toy sound so dogs look right at the camera lens!
+  let squeakAudio = null;
   function playDogSqueaker() {
+    try {
+      if (!squeakAudio) {
+        squeakAudio = new Audio('/assets/audio/sfx/dog-squeak.mp3');
+        squeakAudio.preload = 'auto';
+      }
+      const clone = squeakAudio.cloneNode();
+      clone.volume = 0.92;
+      const p = clone.play();
+      if (p && p.catch) p.catch(() => playSynthSqueaker());
+      return;
+    } catch (_) {}
+    playSynthSqueaker();
+  }
+
+  function playSynthSqueaker() {
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       const ctx = new AC();

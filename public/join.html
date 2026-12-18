@@ -7,7 +7,7 @@
     <meta name="description" content="Transform family, kids, and dogs into real 1960s Rankin/Bass stop-motion characters with talking lip-sync, 3D toys, and an expanding Nashville holiday world!" />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>" />
     <link rel="stylesheet" href="/css/theme.css?v=4" />
-    <link rel="stylesheet" href="/css/join.css?v=6" />
+    <link rel="stylesheet" href="/css/join.css?v=7" />
     <script type="module" src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"></script>
   </head>
   <body class="join-page">
@@ -297,6 +297,35 @@
             </div>
           </div>
 
+          <!-- 🗣️ Type-to-Talk AI Character Voice Studio (ElevenLabs! Zero Mic Needed!) -->
+          <div id="ai-voice-section" class="section-block">
+            <div class="ai-voice-box">
+              <div class="ai-voice-header">
+                <strong>🗣️ Type-to-Talk AI Character Voice</strong>
+                <span class="ai-voice-badge">ElevenLabs ✨</span>
+              </div>
+              <p style="margin: 0; font-size: 12px; opacity: 0.9">
+                Too loud at the party or want your dog to speak like a Nashville cowboy? Pick a voice, type any line, and generate a synced talking video!
+              </p>
+              <div id="ai-voice-pills" class="ai-voice-pills"></div>
+              <input
+                id="ai-voice-text"
+                class="ai-voice-input"
+                type="text"
+                maxlength="190"
+                placeholder="e.g. Howdy y'all! Merry Christmas from North Pole Nashville!"
+              />
+              <div class="ai-voice-btn-row">
+                <button id="btn-ai-voice-reel" class="btn-festive btn-brass" style="padding: 9px 8px; font-size: 12.5px" type="button">
+                  📱 9:16 AI Reel (~12s)
+                </button>
+                <button id="btn-ai-voice-tv" class="btn-festive btn-pine" style="padding: 9px 8px; font-size: 12.5px" type="button">
+                  📺 AI Voice TV (~12s)
+                </button>
+              </div>
+            </div>
+          </div>
+
           <!-- Living 5s Movie + 360° 3D Spin Toy Showcase -->
           <div class="magic-showcase-grid">
             <div class="magic-box">
@@ -387,7 +416,7 @@
       </div>
     </nav>
 
-    <script src="/js/wav-recorder.js?v=4"></script>
-    <script src="/js/join.js?v=7"></script>
+    <script src="/js/wav-recorder.js?v=5"></script>
+    <script src="/js/join.js?v=8"></script>
   </body>
 </html>

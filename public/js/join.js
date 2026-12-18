@@ -17,6 +17,8 @@
   let snowballTargetId = ''; // empty = random
   let selectedReelVibe = 'nashville-dance';
   let activeReelIdx = 0;
+  let selectedAiVoice = 'cowboy';
+  let aiVoiceTouched = false;
 
   // Guided camera & voice handles
   let camStream = null;
@@ -167,6 +169,7 @@
       chip.textContent = `${k.subjectType === 'pet' ? '🐾' : '🎄'} ${k.name}`;
       chip.onclick = () => {
         activeCharId = k.id;
+        aiVoiceTouched = false;
         switchTab('play');
       };
       el.appendChild(chip);
@@ -763,6 +766,9 @@
     // 9:16 Vertical TikTok / Instagram Reel Studio!
     renderReelStudio(char);
 
+    // Type-to-Talk ElevenLabs AI Voice Studio!
+    renderAiVoiceStudio(char);
+
     // 1-Tap Art Style Switcher / Re-Roll Look!
     renderPlayStyles(char);
 
@@ -802,6 +808,115 @@
         renderPlayView(data.character);
       }
     });
+  }
+
+  function renderAiVoiceStudio(char) {
+    const section = document.getElementById('ai-voice-section');
+    const pillsEl = document.getElementById('ai-voice-pills');
+    const inputEl = document.getElementById('ai-voice-text');
+    if (!section || !pillsEl) return;
+
+    const voices = catalog?.aiVoices || [];
+    if (!voices.length) {
+      section.style.display = 'none';
+      return;
+    }
+    section.style.display = '';
+
+    if (!aiVoiceTouched) {
+      selectedAiVoice = char.subjectType === 'pet' ? 'pup' : 'cowboy';
+    }
+    if (inputEl) {
+      inputEl.placeholder =
+        char.subjectType === 'pet'
+          ? `e.g. Howdy y'all, I'm ${char.name}! Pass the gingerbread dog treats!`
+          : `e.g. Howdy y'all, Merry Christmas from ${char.name} in North Pole Nashville!`;
+    }
+
+    pillsEl.innerHTML = '';
+    for (const v of voices) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `ai-voice-pill${selectedAiVoice === v.id ? ' is-selected' : ''}`;
+      b.textContent = `${v.emoji} ${v.name}`;
+      b.title = v.desc || v.name;
+      b.onclick = () => {
+        selectedAiVoice = v.id;
+        aiVoiceTouched = true;
+        renderAiVoiceStudio(char);
+      };
+      pillsEl.appendChild(b);
+    }
+  }
+
+  async function generateAiVoiceTalk(format = 'reel') {
+    if (!activeCharId) return;
+    const ch = allCharacters.find((c) => c.id === activeCharId);
+    const inputEl = document.getElementById('ai-voice-text');
+    let text = (inputEl?.value || '').trim();
+    if (!text) {
+      text =
+        ch?.subjectType === 'pet'
+          ? `Howdy y'all! I'm ${ch.name}, and I'm on Santa's very good pup list tonight!`
+          : `Howdy y'all! Merry Christmas from ${ch?.name || 'us'} at Langtry and Friends!`;
+      if (inputEl) inputEl.value = text;
+    }
+
+    const btnReel = document.getElementById('btn-ai-voice-reel');
+    const btnTv = document.getElementById('btn-ai-voice-tv');
+    const origReel = btnReel.textContent;
+    const origTv = btnTv.textContent;
+    btnReel.disabled = true;
+    btnTv.disabled = true;
+    if (format === 'tv') btnTv.textContent = '✨ Voicing & Syncing...';
+    else btnReel.textContent = '✨ Voicing & Syncing...';
+
+    showStatus(
+      'play-status',
+      format === 'tv'
+        ? '🗣️ ElevenLabs is voicing your character & syncing a Big TV Premiere (~12s)...'
+        : '🗣️ ElevenLabs is voicing your character & crafting a 9:16 TikTok / IG Reel (~12s)...',
+      false
+    );
+
+    try {
+      const res = await fetch(
+        `/api/characters/${encodeURIComponent(activeCharId)}/ai-voice-talk?village=${encodeURIComponent(villageSlug)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            village: villageSlug,
+            text,
+            voiceKey: selectedAiVoice,
+            format,
+          }),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not create AI talking video');
+
+      if (format === 'reel') activeReelIdx = 0;
+      upsertChar(data.character);
+      renderPlayView(data.character);
+      showStatus(
+        'play-status',
+        format === 'tv'
+          ? `🎬 PREMIERING NOW on the Big TV with ${data.voice?.emoji || '🗣️'} ${data.voice?.name || 'ElevenLabs'} voice!`
+          : `🎉 Your 9:16 AI Talking Reel (${data.voice?.emoji || '🗣️'} ${data.voice?.name || 'ElevenLabs'}) is READY above — tap Share to TikTok / IG!`,
+        false
+      );
+      if (format === 'reel') {
+        document.getElementById('reel-preview-wrap')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    } catch (err) {
+      showStatus('play-status', err.message, true);
+    } finally {
+      btnReel.disabled = false;
+      btnTv.disabled = false;
+      btnReel.textContent = origReel;
+      btnTv.textContent = origTv;
+    }
   }
 
   function renderReelStudio(char) {
@@ -1268,6 +1383,8 @@
 
     document.getElementById('btn-forge-char').addEventListener('click', forgeNewCharacter);
     document.getElementById('btn-play-record-talk').addEventListener('click', togglePlayVoiceTalk);
+    document.getElementById('btn-ai-voice-reel').addEventListener('click', () => generateAiVoiceTalk('reel'));
+    document.getElementById('btn-ai-voice-tv').addEventListener('click', () => generateAiVoiceTalk('tv'));
     document.getElementById('btn-make-reel').addEventListener('click', generateSocialReel);
     document.getElementById('btn-reel-record-voice').addEventListener('click', toggleReelVoiceRecord);
     document.getElementById('btn-share-reel').addEventListener('click', shareActiveReel);

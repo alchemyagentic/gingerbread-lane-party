@@ -11,6 +11,14 @@ const { WebSocketServer } = require('ws');
 const catalog = require('./lib/catalog');
 const store = require('./lib/store');
 const engine = require('./lib/character-engine');
+const elevenlabs = require('./lib/elevenlabs');
+
+function getAiStatus() {
+  return {
+    ...engine.getEngineStatus(),
+    elevenLabsEnabled: elevenlabs.isEnabled(),
+  };
+}
 
 const PORT = Number(process.env.PORT) || 3000;
 const app = express();
@@ -77,7 +85,7 @@ wss.on('connection', (ws, req) => {
       state: village,
       districts: catalog.getDistrictsForVillage(village),
       zones: catalog.getAllZonesForVillage(village),
-      ai: engine.getEngineStatus(),
+      ai: getAiStatus(),
     })
   );
 });
@@ -112,7 +120,7 @@ app.get('/health', (_req, res) => {
     villages: store.listVillages().length,
     flagshipGuests: flagship.characters.length,
     flagshipDistricts: catalog.getDistrictsForVillage(flagship).length,
-    ai: engine.getEngineStatus(),
+    ai: getAiStatus(),
   });
 });
 
@@ -150,7 +158,7 @@ app.get('/api/state', (req, res) => {
 
   res.json({
     state: village,
-    ai: engine.getEngineStatus(),
+    ai: getAiStatus(),
     tvUrl: isDefault ? baseUrl : `${baseUrl}/v/${slug}`,
     joinUrl: isDefault ? `${baseUrl}/join` : `${baseUrl}/v/${slug}/join`,
     keepsakeUrl: isDefault ? `${baseUrl}/keepsake` : `${baseUrl}/v/${slug}/keepsake`,
@@ -161,6 +169,7 @@ app.get('/api/state', (req, res) => {
       petProps: catalog.PET_PROPS,
       styles: catalog.STYLES,
       reelVibes: catalog.REEL_VIBES,
+      aiVoices: elevenlabs.AI_VOICES,
       districts: catalog.getDistrictsForVillage(village),
       zones: catalog.getAllZonesForVillage(village),
       phrases: catalog.QUICK_PHRASES,
@@ -780,6 +789,145 @@ app.post('/api/characters/:id/talking-video', upload.single('audio'), async (req
   }
 });
 
+// LIVE ELEVENLABS SANTA WELCOME ANNOUNCER (Streams crisp MP3 for the Big TV!)
+app.post('/api/tts/announce', async (req, res) => {
+  try {
+    if (!elevenlabs.isEnabled()) {
+      return res.status(503).json({ error: 'ElevenLabs voice announcer is not configured yet' });
+    }
+    const text = String(req.body?.text || '').trim().slice(0, 260);
+    if (!text) return res.status(400).json({ error: 'Announcement text is required' });
+    const voiceKey = String(req.body?.voiceKey || 'santa');
+    const mp3Buf = await elevenlabs.synthesizeSpeechMp3({ text, voiceKey });
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(mp3Buf);
+  } catch (err) {
+    console.error('TTS announce error:', err.message);
+    res.status(500).json({ error: err.message || 'Could not synthesize announcement' });
+  }
+});
+
+// TYPE-TO-TALK ELEVENLABS AI CHARACTER / DOG VOICE -> 9:16 REEL OR 16:9 TV PREMIERE!
+app.post('/api/characters/:id/ai-voice-talk', async (req, res) => {
+  const slug = resolveSlug(req);
+  const village = store.getVillage(slug);
+  const { uploads } = store.getVillageDir(slug);
+  const mediaPrefix = `/media/${slug}`;
+  const format = req.body?.format === 'tv' ? 'tv' : 'reel';
+
+  try {
+    if (!elevenlabs.isEnabled()) {
+      return res.status(503).json({ error: 'ElevenLabs AI Voices are not configured on this server yet' });
+    }
+    const char = store.getCharacter(slug, req.params.id);
+    if (!char) return res.status(404).json({ error: 'Character not found' });
+    if (!char.heroUrl) return res.status(400).json({ error: 'Character not sculpted yet' });
+
+    const heroPath = path.join(uploads, path.basename(char.heroUrl));
+    if (!fs.existsSync(heroPath)) return res.status(404).json({ error: 'Character image file missing' });
+
+    const text = String(req.body?.text || '').trim().slice(0, 220);
+    if (!text) return res.status(400).json({ error: 'Type a holiday line for your character to say!' });
+
+    const defaultVoice = char.subjectType === 'pet' ? 'pup' : 'cowboy';
+    const voiceKey = String(req.body?.voiceKey || defaultVoice);
+
+    if (format === 'tv') {
+      store.updateCharacter(slug, char.id, { talkingVideoStatus: 'generating', livingVideoStatus: 'generating' });
+    } else {
+      store.updateCharacter(slug, char.id, { socialReelStatus: 'generating' });
+    }
+    broadcastToVillage(slug, { type: 'character:updated', character: store.getCharacter(slug, char.id) });
+
+    const { wavBuf, voice } = await elevenlabs.synthesizeSpeechWav16k({
+      text,
+      voiceKey,
+      minSeconds: 5.5,
+    });
+
+    const stamp = Date.now().toString(36);
+    const wavName = `aivoice-${char.id}-${voice.id}-${stamp}.wav`;
+    fs.writeFileSync(path.join(uploads, wavName), wavBuf);
+    const voiceAudioUrl = `${mediaPrefix}/${wavName}`;
+
+    if (format === 'tv') {
+      const { mp4Buf } = await engine.forgeTalkingVideo({
+        heroBuffer: fs.readFileSync(heroPath),
+        audioBuffer: wavBuf,
+        audioMime: 'audio/wav',
+        subjectType: char.subjectType || 'person',
+        styleId: char.styleId || 'mix',
+      });
+
+      const vName = `talking-ai-${char.id}-${stamp}.mp4`;
+      fs.writeFileSync(path.join(uploads, vName), mp4Buf);
+      const talkingVideoUrl = `${mediaPrefix}/${vName}`;
+
+      const updated = store.updateCharacter(slug, char.id, {
+        voiceAudioUrl,
+        talkingVideoUrl,
+        talkingVideoStatus: 'ready',
+        livingVideoUrl: talkingVideoUrl,
+        livingVideoStatus: 'ready',
+      });
+      broadcastToVillage(slug, { type: 'character:updated', character: updated, videoReady: true, premiereVideo: true });
+      return res.json({ character: updated, voice });
+    }
+
+    // Default: Vertical 9:16 TikTok / Instagram AI Talking Reel!
+    const defaultSceneName = (char.styleId || 'mix') === 'alchemy-agentic' ? 'alchemy-workshop' : 'nashville';
+    let backdropPath = path.join(__dirname, 'public', 'assets', 'scenes', `${defaultSceneName}.jpg`);
+    const districts = catalog.getDistrictsForVillage(village);
+    const charDistrict = districts.find((d) => d.id === char.districtId);
+    if ((char.styleId || 'mix') !== 'alchemy-agentic' && charDistrict && !charDistrict.builtin && charDistrict.image.startsWith(`/media/${slug}/`)) {
+      const customBg = path.join(uploads, path.basename(charDistrict.image));
+      if (fs.existsSync(customBg)) backdropPath = customBg;
+    }
+
+    const { mp4Buf } = await engine.forgeSocialReel({
+      heroBuffer: fs.readFileSync(heroPath),
+      subjectType: char.subjectType || 'person',
+      styleId: char.styleId || 'mix',
+      outfitId: char.outfitId,
+      vibeId: 'talking-story',
+      backdropPath,
+      audioBuffer: wavBuf,
+      audioMime: 'audio/wav',
+    });
+
+    const reelId = uuidv4().slice(0, 8);
+    const vName = `reel-${char.id}-ai-${voice.id}-${stamp}.mp4`;
+    fs.writeFileSync(path.join(uploads, vName), mp4Buf);
+    const reel = {
+      id: reelId,
+      vibeId: 'talking-story',
+      vibeName: `${voice.name} AI Voice`,
+      emoji: voice.emoji,
+      aspectRatio: '9:16',
+      url: `${mediaPrefix}/${vName}`,
+      createdAt: Date.now(),
+    };
+
+    const existingReels = Array.isArray(char.socialReels) ? char.socialReels : [];
+    const socialReels = [reel, ...existingReels].slice(0, 12);
+
+    const updated = store.updateCharacter(slug, char.id, {
+      voiceAudioUrl,
+      socialReels,
+      socialReelStatus: 'ready',
+    });
+    broadcastToVillage(slug, { type: 'character:updated', character: updated, reelReady: true });
+    res.status(201).json({ character: updated, reel, voice });
+  } catch (err) {
+    console.error('AI voice talk error:', err);
+    const patch = format === 'tv' ? { talkingVideoStatus: 'error', livingVideoStatus: 'idle' } : { socialReelStatus: 'error' };
+    const failed = store.updateCharacter(slug, req.params.id, patch);
+    if (failed) broadcastToVillage(slug, { type: 'character:updated', character: failed });
+    res.status(500).json({ error: err.message || 'Could not generate AI talking video' });
+  }
+});
+
 // 5-SECOND LIVING HOLIDAY MOVIE (Generated Holiday Sound!)
 app.post('/api/characters/:id/living-video', async (req, res) => {
   const slug = resolveSlug(req);
@@ -1064,5 +1212,5 @@ app.post('/api/host/ai-key', (req, res) => {
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`Langtry & Friends Holiday World listening on http://0.0.0.0:${PORT}`);
-  console.log(`AI Character Engine:`, engine.getEngineStatus());
+  console.log(`AI Character Engine:`, getAiStatus());
 });
