@@ -57,6 +57,8 @@
   document.getElementById('link-add-kid').href = localJoinHref;
   document.getElementById('link-first-kid').href = localJoinHref;
   document.getElementById('link-host-keepsake').href = localKeepsakeHref;
+  const hostExportLink = document.getElementById('link-host-export');
+  if (hostExportLink) hostExportLink.href = `/api/village/export?village=${encodeURIComponent(villageSlug)}&download=1`;
 
   // =========================================================================
   // 1. 60fps Snowfall, Musical Notes, Sparkles & Targeted Snowballs
@@ -1102,7 +1104,7 @@
     const chip = document.getElementById('ai-status-chip');
     if (aiStatus?.ready) {
       chip.classList.remove('is-off');
-      chip.textContent = `✨ Active: ${aiStatus.modelName} (Lip-Sync + 3D + World${aiStatus.elevenLabsEnabled ? ' + ElevenLabs Audio' : ''})`;
+      chip.textContent = `✨ Active: ${aiStatus.modelName} + Gemini 3.8 Flash${aiStatus.santaVoiceEnabled ? ' + ElevenLabs Santa Live' : ''}`;
     } else {
       chip.classList.add('is-off');
       chip.textContent = 'Connect FAL_KEY in Railway to enable AI Forge';
@@ -1342,6 +1344,13 @@
 
     document.getElementById('qr-badge').addEventListener('click', () => openModal('modal-qr'));
     document.getElementById('btn-show-big-qr').addEventListener('click', () => openModal('modal-qr'));
+    const santaBtn = document.getElementById('btn-santa-voice');
+    if (santaBtn) {
+      santaBtn.addEventListener('click', () => {
+        setAutoDirector(false);
+        if (window.SantaLiveVoice) window.SantaLiveVoice.toggle();
+      });
+    }
     document.getElementById('btn-feud').addEventListener('click', () => {
       setAutoDirector(false);
       window.HolidayAudio.playArrival();
@@ -1477,6 +1486,41 @@
       if (/\/feud\/?$/.test(location.pathname) && !data.feud?.active) {
         window.HolidayFeudStage.open().catch(() => {});
       }
+    }
+
+    if (!isEmbed && window.SantaLiveVoice) {
+      window.SantaLiveVoice.init({
+        getCharacters: () => appState?.characters || [],
+        getDistricts: () => districts,
+        getPartyTitle: () => appState?.partyTitle || 'Langtry & Friends',
+        getCurrentDistrictName: () => (isInterior ? 'Cozy Gingerbread Hearth' : districts[activeDistrict]?.name || 'Gingerbread Lane'),
+        goToDistrict: (target) => {
+          setAutoDirector(false);
+          goToDistrict(target);
+        },
+        triggerMagic: (effect) => {
+          if (effect === 'gift-drop') return fireStageEvent('gift-drop', triggerGiftDrop);
+          if (effect === 'opry-jam') return fireStageEvent('opry-jam', triggerOpryJam);
+          if (effect === 'snowball-fight') return fireStageEvent('snowball-fight', triggerSnowballFight);
+          if (effect === 'tree-sparkle') return fireStageEvent('tree-sparkle', triggerTreeSparkle);
+          return fireStageEvent('sleigh', triggerSantaFlyby);
+        },
+        triggerCharAction: (id, action, text, targetId) => {
+          fetch(`/api/characters/${encodeURIComponent(id)}/action?village=${encodeURIComponent(villageSlug)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ village: villageSlug, action, text, targetId }),
+          }).catch(() => triggerCharacterAction(id, action, text, targetId));
+        },
+        setSnowLevel: (level) => fireStageEvent('settings', null, { snowLevel: level }),
+        setFeudOpen: async (open) => {
+          if (!window.HolidayFeudStage) return;
+          if (open) await window.HolidayFeudStage.open();
+          else if (window.HolidayFeudStage.close) await window.HolidayFeudStage.close();
+          else await fetch(`/api/feud/close?village=${encodeURIComponent(villageSlug)}`, { method: 'POST' });
+        },
+        showBanner,
+      });
     }
 
     connectWs();

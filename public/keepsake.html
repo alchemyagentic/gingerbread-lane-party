@@ -93,6 +93,7 @@
           <a id="ks-back-feud" href="/feud" class="btn-festive">🎯 Holiday Feud</a>
           <a id="ks-back-studio" href="/join" class="btn-festive btn-pine">✨ Add Character / Dog 🐾</a>
           <button id="ks-paint-poster" class="btn-festive btn-brass" type="button">🎬 Paint New AI Family Movie Poster (~15s)</button>
+          <a id="ks-export-json" href="/api/village/export?download=1" class="btn-festive btn-cream" download>📦 Export All Assets JSON</a>
         </div>
         <div id="ks-poster-status" style="margin-top: 10px; font-weight: 700; color: var(--brass-light)"></div>
       </header>
@@ -126,6 +127,7 @@
         document.getElementById('ks-back-tv').href = isDef ? '/' : `/v/${encodeURIComponent(slug)}`;
         document.getElementById('ks-back-feud').href = isDef ? '/feud' : `/v/${encodeURIComponent(slug)}/feud`;
         document.getElementById('ks-back-studio').href = isDef ? '/join' : `/v/${encodeURIComponent(slug)}/join`;
+        document.getElementById('ks-export-json').href = `/api/village/export?village=${encodeURIComponent(slug)}&download=1`;
 
         function esc(s) {
           return String(s || '')
@@ -226,6 +228,7 @@
             const safeFile = String(c.name || 'character').replace(/[^a-z0-9-_]+/gi, '_');
             const dlBtns = [];
             if (c.heroUrl) dlBtns.push(`<a href="${esc(c.heroUrl)}" download="${esc(safeFile)}.png" class="btn-festive btn-cream">⬇️ Character PNG</a>`);
+            if (c.refPhotoUrls && c.refPhotoUrls[0]) dlBtns.push(`<a href="${esc(c.refPhotoUrls[0])}" download="${esc(safeFile)}-original.jpg" class="btn-festive btn-cream">📷 Original Photo</a>`);
             if (topReel) dlBtns.push(`<a href="${esc(topReel.url)}" download="${esc(safeFile)}-reel-9x16.mp4" class="btn-festive btn-brass">📱 9:16 Reel MP4</a>`);
             if (c.talkingVideoUrl) dlBtns.push(`<a href="${esc(c.talkingVideoUrl)}" download="${esc(safeFile)}-talking.mp4" class="btn-festive btn-pine">⬇️ Talking MP4</a>`);
             if (c.livingVideoUrl) dlBtns.push(`<a href="${esc(c.livingVideoUrl)}" download="${esc(safeFile)}-living.mp4" class="btn-festive btn-pine">⬇️ TV Movie</a>`);

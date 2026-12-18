@@ -10,7 +10,7 @@
     />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>" />
     <link rel="stylesheet" href="/css/theme.css?v=5" />
-    <link rel="stylesheet" href="/css/stage.css?v=6" />
+    <link rel="stylesheet" href="/css/stage.css?v=7" />
     <link rel="stylesheet" href="/css/feud.css?v=2" />
     <script type="module" src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"></script>
   </head>
@@ -92,8 +92,31 @@
       <!-- Arrival & Event Ribbon Banner -->
       <div id="event-banner" class="event-banner" role="status" aria-live="polite"></div>
 
+      <!-- Live Talk-to-Santa Floating Voice & Webcam Vision HUD -->
+      <aside id="santa-voice-hud" class="santa-voice-hud" aria-label="Live conversation with Santa">
+        <div class="santa-orb-wrap">
+          <div class="santa-orb" aria-hidden="true">🎅</div>
+        </div>
+        <div class="santa-hud-body">
+          <div class="santa-hud-top">
+            <span class="santa-hud-status">Calling the North Pole...</span>
+            <div class="santa-hud-controls">
+              <button id="btn-santa-vision" class="santa-mini-btn" type="button" title="Let Santa see through your monitor webcam">📷 Santa Cam</button>
+              <button id="btn-santa-mute" class="santa-mini-btn" type="button" title="Mute microphone">🎤 Mic</button>
+              <button id="btn-santa-end" class="santa-mini-btn santa-end-btn" type="button" title="End chat with Santa">✕ End</button>
+            </div>
+          </div>
+          <div class="santa-hud-caption">Try: "Take us to Hoboken!", "Make Franco dance!", or "Look at my sweater!"</div>
+        </div>
+        <div class="santa-vision-pip">
+          <video id="santa-vision-video" autoplay muted playsinline></video>
+          <span class="santa-pip-tag">👀 LIVE</span>
+        </div>
+      </aside>
+
       <!-- Bottom Single-Row Vintage Brass Dock -->
       <nav class="stage-dock" aria-label="Party magic controls">
+        <button id="btn-santa-voice" class="dock-btn dock-santa" type="button" title="Talk live to Santa Claus on the monitor! (Space)">🎅 Santa Live</button>
         <button id="btn-feud" class="dock-btn dock-join" type="button">🎯 Holiday Feud</button>
         <button id="btn-director" class="dock-btn" type="button">🎬 Auto-TV</button>
         <button id="btn-gifts" class="dock-btn" type="button">🎁 Gift Drop</button>
@@ -251,6 +274,7 @@
           <div class="host-row">
             <button id="btn-postcard" class="btn-festive btn-cream" type="button">📸 Quick Snapshot</button>
             <a id="link-host-keepsake" href="/keepsake" target="_blank" class="btn-festive btn-brass">🎁 Open Keepsake Album ↗</a>
+            <a id="link-host-export" href="/api/village/export?download=1" class="btn-festive btn-cream" download>📦 Export Assets JSON</a>
           </div>
         </div>
 
@@ -310,6 +334,7 @@
     <script src="/js/audio.js?v=7"></script>
     <script src="/js/puppet.js?v=5"></script>
     <script src="/js/feud-stage.js?v=3"></script>
-    <script src="/js/stage.js?v=9"></script>
+    <script src="/js/santa-voice.js?v=1"></script>
+    <script src="/js/stage.js?v=10"></script>
   </body>
 </html>

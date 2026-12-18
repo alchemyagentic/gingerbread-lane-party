@@ -19,6 +19,8 @@ function getAiStatus() {
   return {
     ...engine.getEngineStatus(),
     elevenLabsEnabled: elevenlabs.isEnabled(),
+    santaVoiceEnabled: elevenlabs.isEnabled(),
+    geminiVisionEnabled: Boolean((process.env.GEMINI_API_KEY || '').trim()),
   };
 }
 
@@ -570,9 +572,14 @@ app.post('/api/characters/:id/outfit', async (req, res) => {
 
     const subjectType = char.subjectType || 'person';
     const styleId = char.styleId || 'mix';
-    const outfitId = catalog.getOutfit(req.body.outfitId, subjectType).id;
+    const outfitId = catalog.getOutfit(req.body.outfitId || char.outfitId, subjectType).id;
     const propId = req.body.propId !== undefined ? catalog.getProp(req.body.propId, subjectType).id : char.propId;
-    const forceRegen = Boolean(req.body.force);
+    const hasCustomNotes = req.body.customNotes !== undefined;
+    const customNotes = hasCustomNotes
+      ? String(req.body.customNotes || '').trim().slice(0, 160)
+      : (char.customNotes || '');
+    const notesChanged = hasCustomNotes && customNotes !== (char.customNotes || '');
+    const forceRegen = Boolean(req.body.force) || notesChanged;
     const cacheKey = `${styleId}__${outfitId}__${propId}`;
     const styleKey = `${styleId}__${outfitId}`;
 
@@ -593,12 +600,13 @@ app.post('/api/characters/:id/outfit', async (req, res) => {
     }
 
     const refPhotoBuffers = [];
-    for (const u of (char.refPhotoUrls || []).slice(0, 2)) {
+    for (const u of (char.refPhotoUrls || []).slice(0, 3)) {
       const p = path.join(uploads, path.basename(u));
       if (fs.existsSync(p)) refPhotoBuffers.push(fs.readFileSync(p));
     }
     let baseHeroBuf = null;
-    if (char.baseHeroUrl) {
+    // Skip old hero lock when explicitly changing custom wardrobe details (e.g. removing hat, switching to jeans & sneakers!)
+    if (!notesChanged && !req.body.force && char.baseHeroUrl) {
       const bp = path.join(uploads, path.basename(char.baseHeroUrl));
       if (fs.existsSync(bp)) baseHeroBuf = fs.readFileSync(bp);
     }
@@ -610,7 +618,7 @@ app.post('/api/characters/:id/outfit', async (req, res) => {
       outfitId,
       propId,
       styleId,
-      customNotes: char.customNotes || '',
+      customNotes,
     });
 
     const fname = `char-${char.id}-${styleId}-${outfitId}-${Date.now().toString(36)}.png`;
@@ -623,14 +631,18 @@ app.post('/api/characters/:id/outfit', async (req, res) => {
     wardrobe[styleKey] = entry;
     wardrobe[outfitId] = entry;
 
-    const updated = store.updateCharacter(slug, char.id, {
+    const patch = {
       outfitId,
       propId,
+      customNotes,
       heroUrl,
       frames: { idle: heroUrl },
       wardrobe,
       sheetStatus: 'generating',
-    });
+    };
+    if (notesChanged || req.body.force) patch.baseHeroUrl = heroUrl;
+
+    const updated = store.updateCharacter(slug, char.id, patch);
 
     broadcastToVillage(slug, { type: 'character:updated', character: updated, outfitChanged: true });
     res.json({ character: updated, cached: false });
@@ -815,6 +827,93 @@ app.post('/api/tts/announce', async (req, res) => {
     console.error('TTS announce error:', err.message);
     res.status(500).json({ error: err.message || 'Could not synthesize announcement' });
   }
+});
+
+// LIVE REAL-TIME CONVERSATIONAL SANTA VOICE (ElevenLabs ConvAI WebRTC + Gemini 3.8 Flash!)
+app.post('/api/santa/session', async (_req, res) => {
+  try {
+    if (!elevenlabs.isEnabled()) {
+      return res.status(503).json({ error: 'ElevenLabs Live Voice is not configured on this server yet' });
+    }
+    const creds = await elevenlabs.getSantaSessionCredentials();
+    res.json(creds);
+  } catch (err) {
+    console.error('Santa session error:', err.message);
+    res.status(500).json({ error: err.message || 'Could not start Talk to Santa voice session' });
+  }
+});
+
+// OPTIONAL LIVE MONITOR WEBCAM VISION FOR SANTA (Gemini 3.8 Flash — zero frames saved!)
+app.post('/api/santa/see', async (req, res) => {
+  try {
+    const imageBase64 = req.body?.imageBase64;
+    if (!imageBase64) return res.status(400).json({ error: 'Webcam frame is required' });
+    const description = await elevenlabs.analyzeWebcamFrameWithGemini({
+      imageBase64,
+      question: req.body?.question || '',
+    });
+    res.json({ description });
+  } catch (err) {
+    console.error('Santa Vision error:', err.message);
+    res.status(500).json({ error: err.message || 'Santa could not peek through the webcam right now' });
+  }
+});
+
+// FULL POST-PARTY PRODUCTION ASSET MANIFEST (All original photos, sculptures, poses, reels & audio!)
+app.get('/api/village/export', (req, res) => {
+  const slug = resolveSlug(req);
+  const village = store.getVillage(slug);
+  const baseUrl = getBaseUrl(req);
+  const abs = (u) => (!u ? null : /^https?:\/\//i.test(u) ? u : `${baseUrl}${u.startsWith('/') ? u : '/' + u}`);
+
+  const manifest = {
+    exportedAt: new Date().toISOString(),
+    village: {
+      slug: village.slug,
+      partyTitle: village.partyTitle,
+      partySubtitle: village.partySubtitle,
+    },
+    characters: (village.characters || []).map((c) => {
+      const frames = {};
+      for (const [k, v] of Object.entries(c.frames || {})) frames[k] = abs(v);
+      const wardrobe = {};
+      for (const [k, w] of Object.entries(c.wardrobe || {})) {
+        const wf = {};
+        for (const [fk, fv] of Object.entries(w.frames || {})) wf[fk] = abs(fv);
+        wardrobe[k] = { styleId: w.styleId, outfitId: w.outfitId, propId: w.propId, heroUrl: abs(w.heroUrl), frames: wf };
+      }
+      return {
+        id: c.id,
+        name: c.name,
+        subjectType: c.subjectType || 'person',
+        styleId: c.styleId,
+        outfitId: c.outfitId,
+        propId: c.propId,
+        customNotes: c.customNotes || '',
+        zone: c.zone,
+        districtId: c.districtId,
+        refPhotoUrls: (c.refPhotoUrls || []).map(abs),
+        guestVideoUrl: abs(c.guestVideoUrl),
+        voiceAudioUrl: abs(c.voiceAudioUrl),
+        heroUrl: abs(c.heroUrl),
+        frames,
+        wardrobe,
+        talkingVideoUrl: abs(c.talkingVideoUrl),
+        livingVideoUrl: abs(c.livingVideoUrl),
+        socialReels: (c.socialReels || []).map((r) => ({ ...r, url: abs(r.url) })),
+        model3dUrl: abs(c.model3dUrl),
+        createdAt: c.createdAt,
+      };
+    }),
+    posters: (village.posters || []).map((p) => ({ ...p, url: abs(p.url) })),
+    customDistricts: (village.customDistricts || []).map((d) => ({ ...d, image: abs(d.image) })),
+    feudWinners: village.feudWinners || [],
+  };
+
+  if (req.query.download === '1') {
+    res.setHeader('Content-Disposition', `attachment; filename="${slug}-party-assets.json"`);
+  }
+  res.json(manifest);
 });
 
 // TYPE-TO-TALK ELEVENLABS AI CHARACTER / DOG VOICE -> 9:16 REEL OR 16:9 TV PREMIERE!

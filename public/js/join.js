@@ -795,6 +795,14 @@
       outfitsEl.appendChild(b);
     }
 
+    const customNotesInput = document.getElementById('play-custom-notes');
+    if (customNotesInput && document.activeElement !== customNotesInput) {
+      customNotesInput.value = char.customNotes || '';
+      customNotesInput.placeholder = isPet
+        ? 'e.g. red plaid bandana, tiny gold bells, no hat'
+        : 'e.g. ugly sweater, dark jeans, sneakers, no hat';
+    }
+
     // Phrases (matches Person vs Pet!)
     renderPhrases(isPet);
 
@@ -1203,6 +1211,48 @@
     }
   }
 
+  async function applyCustomWardrobeNotes() {
+    if (!activeCharId) return;
+    const ch = allCharacters.find((c) => c.id === activeCharId);
+    const inp = document.getElementById('play-custom-notes');
+    const btn = document.getElementById('btn-apply-custom-notes');
+    const customNotes = (inp?.value || '').trim();
+    if (!ch) return;
+
+    const origLabel = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '✨ Tailoring...';
+    showStatus(
+      'play-status',
+      customNotes
+        ? `✨ Nano Banana 3 is tailoring your custom look ("${customNotes}") (~12s)...`
+        : '✨ Re-sculpting your clean classic look (~12s)...',
+      false
+    );
+    try {
+      const res = await fetch(`/api/characters/${encodeURIComponent(activeCharId)}/outfit?village=${encodeURIComponent(villageSlug)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          village: villageSlug,
+          outfitId: ch.outfitId,
+          customNotes,
+          force: true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not update custom look');
+      upsertChar(data.character);
+      renderPlayView(data.character);
+      showStatus('play-status', '✨ Custom look tailored & updated live on the Big Screen!', false);
+    } catch (err) {
+      showStatus('play-status', err.message, true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = origLabel;
+    }
+  }
+
   async function triggerLivingVideo() {
     if (!activeCharId) return;
     showStatus('play-status', '🎬 Generating 5-sec Rankin/Bass stop-motion movie (~10s)...', false);
@@ -1409,6 +1459,17 @@
       const stObj = (catalog?.styles || []).find((s) => s.id === (ch.styleId || 'mix')) || { id: 'mix', name: 'Current Style' };
       switchOrRerollStyle(stObj.id, stObj.name, true);
     });
+    const applyCustomBtn = document.getElementById('btn-apply-custom-notes');
+    if (applyCustomBtn) applyCustomBtn.addEventListener('click', applyCustomWardrobeNotes);
+    const customNotesInput = document.getElementById('play-custom-notes');
+    if (customNotesInput) {
+      customNotesInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          applyCustomWardrobeNotes();
+        }
+      });
+    }
     document.getElementById('btn-expand-world').addEventListener('click', expandWorldDistrict);
 
     document.querySelectorAll('.remote-action-btn[data-action]').forEach((btn) => {
