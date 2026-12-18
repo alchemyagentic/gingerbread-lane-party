@@ -227,23 +227,23 @@
 /* Team Character Lineups standing right behind the left & right wooden podiums! */
 .feud-podium-cast {
   position: absolute;
-  top: 41%;
-  height: 30%;
-  width: 22%;
+  top: 44%;
+  height: 29%;
+  width: 20%;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   gap: 0;
-  z-index: 6;
+  z-index: 12;
   pointer-events: none;
 }
 
 .feud-podium-cast.cast-left {
-  left: 8%;
+  left: 6%;
 }
 
 .feud-podium-cast.cast-right {
-  right: 8%;
+  right: 6%;
 }
 
 .feud-cast-member {
@@ -271,7 +271,7 @@
 
 .feud-cast-member.is-buzzed {
   transform: translateY(-18px) scale(1.16);
-  z-index: 12;
+  z-index: 14;
 }
 
 .feud-cast-member.is-struck {
@@ -331,9 +331,9 @@
 .feud-board-frame {
   position: absolute;
   left: 50%;
-  top: 4%;
+  top: 2%;
   transform: translateX(-50%);
-  width: min(56vw, 760px);
+  width: min(50vw, 680px);
   max-width: 92%;
   z-index: 10;
   border-radius: 24px;
