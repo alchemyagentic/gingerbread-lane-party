@@ -41,7 +41,7 @@
       }
       .poster-card img { width: 100%; display: block; }
       .poster-foot { padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-      .cast-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 18px; }
+      .cast-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 18px; align-items: start; }
       .cast-card {
         border-radius: 24px;
         background: linear-gradient(180deg, #fffaf0 0%, var(--parchment) 100%);
@@ -65,16 +65,29 @@
       .cast-stage img { max-height: 100%; max-width: 100%; object-fit: contain; filter: drop-shadow(0 6px 10px rgba(0,0,0,0.45)); }
       .cast-name { font-family: var(--font-display); font-size: 22px; font-weight: 900; color: var(--holly-red-dark); margin: 0; }
       .cast-video { width: 100%; border-radius: 14px; background: #0d1524; }
+      .cast-reel-wrap {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        padding: 12px;
+        border-radius: 16px;
+        background: linear-gradient(155deg, #1b2442 0%, #2a1836 100%);
+        border: 2px solid var(--brass-gold);
+        color: #fff7e8;
+      }
+      .cast-reel-label { font-size: 12.5px; font-weight: 800; color: #ffe291; text-align: center; }
+      .cast-reel-video { width: min(195px, 100%); aspect-ratio: 9 / 16; object-fit: cover; border-radius: 16px; border: 2px solid var(--brass-light); background: #090e1a; }
       .cast-3d { width: 100%; height: 210px; border-radius: 14px; background: #16263f; }
       .cast-downloads { display: flex; gap: 7px; flex-wrap: wrap; }
-      .cast-downloads a { font-size: 12.5px; padding: 7px 12px; }
+      .cast-downloads a, .cast-downloads button { font-size: 12.5px; padding: 7px 12px; }
     </style>
   </head>
   <body class="keepsake-page">
     <div class="ks-shell">
       <header class="ks-header">
         <h1 id="ks-title">🎁 Langtry &amp; Friends Keepsake Album</h1>
-        <p id="ks-sub">Download every sculpted 1960s holiday character, talking claymation movie, 3D toy, and AI Family Movie Poster!</p>
+        <p id="ks-sub">Download or share every holiday character, 9:16 TikTok/Instagram Reel, talking movie, 3D toy, and AI Family Movie Poster!</p>
         <div class="ks-nav">
           <a id="ks-back-tv" href="/" class="btn-festive btn-cream">📺 Back to Big Screen</a>
           <a id="ks-back-studio" href="/join" class="btn-festive btn-pine">✨ Add Character / Dog 🐾</a>
@@ -115,10 +128,36 @@
             .replace(/"/g, '&quot;');
         }
 
+        async function shareReelFile(url, charName) {
+          const safe = String(charName || 'holiday').replace(/[^a-z0-9-_]+/gi, '_');
+          try {
+            if (navigator.share && navigator.canShare) {
+              const resp = await fetch(url);
+              const blob = await resp.blob();
+              const file = new File([blob], `${safe}-holiday-reel-9x16.mp4`, { type: 'video/mp4' });
+              if (navigator.canShare({ files: [file] })) {
+                await navigator.share({
+                  files: [file],
+                  title: `${charName} — Holiday Reel`,
+                  text: `Merry Christmas from ${charName}! 🎄🎸`,
+                });
+                return;
+              }
+            }
+          } catch (err) {
+            if (err && err.name === 'AbortError') return;
+          }
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `${safe}-holiday-reel-9x16.mp4`;
+          a.click();
+        }
+
         async function loadAll() {
           const res = await fetch(`/api/state?village=${encodeURIComponent(slug)}`);
           const data = await res.json();
           const st = data.state;
+          const styles = data.catalog?.styles || [];
 
           document.getElementById('ks-title').textContent = `🎁 ${st.partyTitle} — Keepsake Album`;
           document.getElementById('ks-count').textContent = String(st.characters.length);
@@ -153,20 +192,38 @@
             const card = document.createElement('div');
             card.className = 'cast-card';
             const vidUrl = c.talkingVideoUrl || c.livingVideoUrl;
+            const reels = Array.isArray(c.socialReels) ? c.socialReels : [];
+            const topReel = reels[0] || null;
+            const styleObj = styles.find((s) => s.id === c.styleId);
             const safeFile = String(c.name || 'character').replace(/[^a-z0-9-_]+/gi, '_');
             const dlBtns = [];
             if (c.heroUrl) dlBtns.push(`<a href="${esc(c.heroUrl)}" download="${esc(safeFile)}.png" class="btn-festive btn-cream">⬇️ Character PNG</a>`);
+            if (topReel) dlBtns.push(`<a href="${esc(topReel.url)}" download="${esc(safeFile)}-reel-9x16.mp4" class="btn-festive btn-brass">📱 9:16 Reel MP4</a>`);
             if (c.talkingVideoUrl) dlBtns.push(`<a href="${esc(c.talkingVideoUrl)}" download="${esc(safeFile)}-talking.mp4" class="btn-festive btn-pine">⬇️ Talking MP4</a>`);
-            if (c.livingVideoUrl) dlBtns.push(`<a href="${esc(c.livingVideoUrl)}" download="${esc(safeFile)}-living.mp4" class="btn-festive btn-pine">⬇️ Movie MP4</a>`);
+            if (c.livingVideoUrl) dlBtns.push(`<a href="${esc(c.livingVideoUrl)}" download="${esc(safeFile)}-living.mp4" class="btn-festive btn-pine">⬇️ TV Movie</a>`);
             if (c.model3dUrl) dlBtns.push(`<a href="${esc(c.model3dUrl)}" download="${esc(safeFile)}.glb" class="btn-festive btn-brass">⬇️ 3D Model</a>`);
 
             card.innerHTML = `
               <div class="cast-stage"><img src="${esc((c.frames && c.frames.idle) || c.heroUrl)}" alt="${esc(c.name)}" /></div>
-              <h3 class="cast-name">${c.subjectType === 'pet' ? '🐾 ' : ''}${esc(c.name)}</h3>
+              <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap">
+                <h3 class="cast-name">${c.subjectType === 'pet' ? '🐾 ' : ''}${esc(c.name)}</h3>
+                ${styleObj ? `<small style="font-weight:700;color:var(--pine-dark)">${esc(styleObj.emoji || '✨')} ${esc(styleObj.name)}</small>` : ''}
+              </div>
+              ${topReel ? `
+                <div class="cast-reel-wrap">
+                  <div class="cast-reel-label">📱 9:16 TikTok / IG Reel • ${esc(topReel.emoji || '🎬')} ${esc(topReel.vibeName || 'Holiday Reel')}</div>
+                  <video class="cast-reel-video" src="${esc(topReel.url)}" controls playsinline loop></video>
+                  <button type="button" class="btn-festive btn-brass ks-share-reel" style="padding:6px 14px;font-size:12.5px">📤 Share to TikTok / IG</button>
+                </div>
+              ` : ''}
               ${vidUrl ? `<video class="cast-video" src="${esc(vidUrl)}" controls playsinline loop></video>` : ''}
               ${c.model3dUrl ? `<model-viewer class="cast-3d" src="${esc(c.model3dUrl)}" camera-controls auto-rotate shadow-intensity="1"></model-viewer>` : ''}
               <div class="cast-downloads">${dlBtns.join('')}</div>
             `;
+            const shareBtn = card.querySelector('.ks-share-reel');
+            if (shareBtn && topReel) {
+              shareBtn.addEventListener('click', () => shareReelFile(topReel.url, c.name));
+            }
             grid.appendChild(card);
           }
 

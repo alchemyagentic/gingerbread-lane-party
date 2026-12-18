@@ -15,12 +15,16 @@
   let activeTab = 'studio';
   let worldFrameLoaded = false;
   let snowballTargetId = ''; // empty = random
+  let selectedReelVibe = 'nashville-dance';
+  let activeReelIdx = 0;
 
   // Guided camera & voice handles
   let camStream = null;
   let camFacing = 'user';
   let activeStudioRec = null;
   let activePlayRec = null;
+  let activeReelRec = null;
+  let reelVoiceBlob = null;
 
   const draft = {
     subjectType: 'person', // 'person' | 'pet'
@@ -395,10 +399,15 @@
     const stylesEl = document.getElementById('studio-styles');
     stylesEl.innerHTML = '';
     for (const s of catalog.styles) {
+      const isFresh = Boolean(s.badge && s.badge.includes('Fresh'));
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = `style-tile${draft.styleId === s.id ? ' is-selected' : ''}`;
-      b.innerHTML = `<strong>${s.name}</strong><span>${s.desc}</span>`;
+      b.className = `style-tile${isFresh ? ' is-fresh' : ''}${draft.styleId === s.id ? ' is-selected' : ''}`;
+      b.innerHTML = `
+        <div class="style-pill-badge">${s.badge || 'Classic'}</div>
+        <strong>${s.emoji || '✨'} ${s.name}</strong>
+        <span>${s.desc}</span>
+      `;
       b.onclick = () => {
         draft.styleId = s.id;
         renderStudioPickers();
@@ -745,11 +754,20 @@
       m3dBtn.onclick = trigger3dModel;
     }
 
-    // Wardrobe Closet (automatically matches Person vs Pet!)
+    // 9:16 Vertical TikTok / Instagram Reel Studio!
+    renderReelStudio(char);
+
+    // 1-Tap Art Style Switcher / Re-Roll Look!
+    renderPlayStyles(char);
+
+    // Wardrobe Closet (automatically matches Person vs Pet & active Art Style!)
     const outfitsEl = document.getElementById('play-outfits');
     outfitsEl.innerHTML = '';
+    const activeStyleId = char.styleId || 'mix';
     for (const o of getOutfitsFor(char.subjectType || 'person')) {
-      const inCloset = Boolean(char.wardrobe && char.wardrobe[o.id]);
+      const styleKey = `${activeStyleId}__${o.id}`;
+      const legacy = char.wardrobe?.[o.id] && (!char.wardrobe[o.id].styleId || char.wardrobe[o.id].styleId === activeStyleId);
+      const inCloset = Boolean(char.wardrobe && (char.wardrobe[styleKey] || legacy));
       const b = document.createElement('button');
       b.type = 'button';
       b.className = `picker-tile${char.outfitId === o.id ? ' is-selected' : ''}`;
@@ -778,6 +796,249 @@
         renderPlayView(data.character);
       }
     });
+  }
+
+  function renderReelStudio(char) {
+    const vibes = catalog?.reelVibes || [];
+    const vibesEl = document.getElementById('reel-vibes');
+    vibesEl.innerHTML = '';
+
+    for (const v of vibes) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `reel-vibe-btn${selectedReelVibe === v.id ? ' is-selected' : ''}`;
+      b.innerHTML = `<strong>${v.emoji} ${v.name}</strong><small>${v.desc}</small>`;
+      b.onclick = () => {
+        selectedReelVibe = v.id;
+        renderReelStudio(char);
+      };
+      vibesEl.appendChild(b);
+    }
+
+    const activeVibe = vibes.find((v) => v.id === selectedReelVibe) || vibes[0];
+    const voiceBar = document.getElementById('reel-voice-bar');
+    const voiceStatus = document.getElementById('reel-voice-status');
+    if (activeVibe && activeVibe.requiresVoice) {
+      voiceBar.classList.remove('is-hidden');
+      if (reelVoiceBlob) {
+        voiceStatus.textContent = '✅ Fresh 5-sec voice/bark ready for your 9:16 Talking Story!';
+      } else if (char.voiceAudioUrl) {
+        voiceStatus.textContent = '✅ Saved voice clip ready — or record a fresh 5-sec greeting below!';
+      } else {
+        voiceStatus.textContent = char.subjectType === 'pet'
+          ? '🐾 Tap below to record a 5-sec bark (or silly dog voice) for your vertical Reel!'
+          : '🎤 Tap below to record a 5-sec holiday greeting for your vertical Talking Story!';
+      }
+    } else {
+      voiceBar.classList.add('is-hidden');
+    }
+
+    const makeBtn = document.getElementById('btn-make-reel');
+    if (char.socialReelStatus === 'generating') {
+      makeBtn.disabled = true;
+      makeBtn.textContent = '✨ Creating 9:16 TikTok / IG Reel (~8s)...';
+    } else {
+      makeBtn.disabled = false;
+      makeBtn.textContent = `📱 Create ${activeVibe ? activeVibe.name : '9:16 Reel'} (~8s)`;
+    }
+
+    const reels = Array.isArray(char.socialReels) ? char.socialReels : [];
+    const wrap = document.getElementById('reel-preview-wrap');
+    if (!reels.length) {
+      wrap.classList.add('is-hidden');
+      return;
+    }
+
+    wrap.classList.remove('is-hidden');
+    if (activeReelIdx >= reels.length) activeReelIdx = 0;
+    const currentReel = reels[activeReelIdx];
+    const player = document.getElementById('reel-video-player');
+    if (player.getAttribute('src') !== currentReel.url) {
+      player.setAttribute('src', currentReel.url);
+    }
+
+    const safeName = String(char.name || 'holiday').replace(/[^a-z0-9-_]+/gi, '_');
+    const dlLink = document.getElementById('link-download-reel');
+    dlLink.href = currentReel.url;
+    dlLink.download = `${safeName}-${currentReel.vibeId || 'reel'}-9x16.mp4`;
+
+    const histEl = document.getElementById('reel-history-row');
+    histEl.innerHTML = '';
+    if (reels.length > 1) {
+      reels.forEach((r, idx) => {
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        pill.className = `reel-hist-pill${idx === activeReelIdx ? ' is-active' : ''}`;
+        pill.textContent = `${r.emoji || '📱'} ${r.vibeName || 'Reel ' + (idx + 1)}`;
+        pill.onclick = () => {
+          activeReelIdx = idx;
+          renderReelStudio(char);
+        };
+        histEl.appendChild(pill);
+      });
+    }
+  }
+
+  function renderPlayStyles(char) {
+    const el = document.getElementById('play-styles');
+    el.innerHTML = '';
+    const activeStyle = char.styleId || 'mix';
+    for (const s of catalog.styles) {
+      const isFresh = Boolean(s.badge && s.badge.includes('Fresh'));
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `style-tile${isFresh ? ' is-fresh' : ''}${activeStyle === s.id ? ' is-selected' : ''}`;
+      b.innerHTML = `
+        <div class="style-pill-badge">${s.badge || 'Classic'}</div>
+        <strong>${s.emoji || '✨'} ${s.name}</strong>
+      `;
+      b.onclick = () => switchOrRerollStyle(s.id, s.name, false);
+      el.appendChild(b);
+    }
+  }
+
+  async function toggleReelVoiceRecord() {
+    const btn = document.getElementById('btn-reel-record-voice');
+    const fill = document.getElementById('reel-voice-fill');
+    if (activeReelRec) {
+      activeReelRec.stop();
+      return;
+    }
+    try {
+      activeReelRec = await window.HolidayVoiceRecorder.recordVoice({
+        maxSeconds: 5.8,
+        onTick: (elapsed, max) => {
+          btn.textContent = `🔴 Recording ${elapsed.toFixed(1)}s / ${Math.round(max)}s (Tap to Stop)`;
+        },
+        onLevel: (lvl) => {
+          fill.style.width = `${Math.round(lvl * 100)}%`;
+        },
+      });
+      const wavBlob = await activeReelRec.done;
+      activeReelRec = null;
+      fill.style.width = '0%';
+      reelVoiceBlob = wavBlob;
+      btn.textContent = '🎤 Re-Record 5-Sec Voice / Bark';
+      const ch = allCharacters.find((c) => c.id === activeCharId);
+      if (ch) renderReelStudio(ch);
+    } catch (err) {
+      activeReelRec = null;
+      btn.textContent = '🎤 Record Fresh 5-Sec Voice / Bark';
+      showStatus('play-status', err.message, true);
+    }
+  }
+
+  async function generateSocialReel() {
+    if (!activeCharId) return;
+    const ch = allCharacters.find((c) => c.id === activeCharId);
+    const vibe = (catalog?.reelVibes || []).find((v) => v.id === selectedReelVibe);
+
+    if (vibe?.requiresVoice && !reelVoiceBlob && !ch?.voiceAudioUrl) {
+      showStatus('play-status', '🎤 Tap "Record Fresh 5-Sec Voice / Bark" right above first for a vertical Talking Story!', true);
+      return;
+    }
+
+    const btn = document.getElementById('btn-make-reel');
+    btn.disabled = true;
+    btn.textContent = '✨ Creating 9:16 TikTok / IG Reel (~8-11s)...';
+    showStatus('play-status', `📱 Generating your vertical 9:16 ${vibe?.name || 'Holiday Reel'} with synced audio...`, false);
+
+    try {
+      const form = new FormData();
+      form.append('village', villageSlug);
+      form.append('vibeId', selectedReelVibe);
+      if (reelVoiceBlob) {
+        form.append('audio', reelVoiceBlob, 'reel-voice.wav');
+      }
+
+      const res = await fetch(`/api/characters/${encodeURIComponent(activeCharId)}/social-reel?village=${encodeURIComponent(villageSlug)}`, {
+        method: 'POST',
+        body: form,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not create 9:16 Reel');
+      reelVoiceBlob = null;
+      activeReelIdx = 0;
+      upsertChar(data.character);
+      renderPlayView(data.character);
+      showStatus('play-status', '🎉 Your 9:16 TikTok / Instagram Reel is READY! Tap "📤 Share to TikTok / IG" below!', false);
+    } catch (err) {
+      showStatus('play-status', err.message, true);
+    } finally {
+      const updated = allCharacters.find((c) => c.id === activeCharId);
+      if (updated) renderReelStudio(updated);
+    }
+  }
+
+  async function shareActiveReel() {
+    const ch = allCharacters.find((c) => c.id === activeCharId);
+    const reels = Array.isArray(ch?.socialReels) ? ch.socialReels : [];
+    const reel = reels[activeReelIdx] || reels[0];
+    if (!reel) return;
+
+    const btn = document.getElementById('btn-share-reel');
+    const safeName = String(ch.name || 'holiday').replace(/[^a-z0-9-_]+/gi, '_');
+    const filename = `${safeName}-${reel.vibeId || 'reel'}-9x16.mp4`;
+    btn.disabled = true;
+    btn.textContent = '⏳ Preparing video...';
+
+    try {
+      if (navigator.share && navigator.canShare) {
+        const resp = await fetch(reel.url);
+        const blob = await resp.blob();
+        const file = new File([blob], filename, { type: 'video/mp4' });
+        if (navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: `${ch.name} — North Pole Nashville Holiday Reel`,
+            text: `Merry Christmas from ${ch.name} at Langtry & Friends! 🎄🎸`,
+          });
+          showStatus('play-status', '✨ Shared! Post it to TikTok, Instagram Reels/Stories, or group texts!', false);
+          return;
+        }
+      }
+      // Graceful fallback for desktop / unsupported browsers: download directly!
+      const a = document.createElement('a');
+      a.href = reel.url;
+      a.download = filename;
+      a.click();
+      showStatus('play-status', '⬇️ Saved vertical 9:16 MP4 — ready to upload to TikTok or Instagram!', false);
+    } catch (err) {
+      if (err && err.name !== 'AbortError') {
+        const a = document.createElement('a');
+        a.href = reel.url;
+        a.download = filename;
+        a.click();
+      }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '📤 Share to TikTok / IG';
+    }
+  }
+
+  async function switchOrRerollStyle(styleId, styleName, force = false) {
+    if (!activeCharId) return;
+    showStatus(
+      'play-status',
+      force
+        ? `🎲 Re-rolling a fresh flattering look in ${styleName} (~12s)...`
+        : `🎨 Transforming into ${styleName} (~12s) — keeping your best-day glow!`,
+      false
+    );
+    try {
+      const res = await fetch(`/api/characters/${encodeURIComponent(activeCharId)}/style?village=${encodeURIComponent(villageSlug)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ village: villageSlug, styleId, force }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not switch art style');
+      upsertChar(data.character);
+      renderPlayView(data.character);
+      showStatus('play-status', `✨ Looking amazing in ${styleName}! Updated live on the Big TV!`, false);
+    } catch (err) {
+      showStatus('play-status', err.message, true);
+    }
   }
 
   function renderPhrases(isPet = false) {
@@ -1000,6 +1261,16 @@
 
     document.getElementById('btn-forge-char').addEventListener('click', forgeNewCharacter);
     document.getElementById('btn-play-record-talk').addEventListener('click', togglePlayVoiceTalk);
+    document.getElementById('btn-make-reel').addEventListener('click', generateSocialReel);
+    document.getElementById('btn-reel-record-voice').addEventListener('click', toggleReelVoiceRecord);
+    document.getElementById('btn-share-reel').addEventListener('click', shareActiveReel);
+    document.getElementById('btn-reel-on-tv').addEventListener('click', () => sendAction('spotlight-reel'));
+    document.getElementById('btn-reroll-look').addEventListener('click', () => {
+      const ch = allCharacters.find((c) => c.id === activeCharId);
+      if (!ch) return;
+      const stObj = (catalog?.styles || []).find((s) => s.id === (ch.styleId || 'mix')) || { id: 'mix', name: 'Current Style' };
+      switchOrRerollStyle(stObj.id, stObj.name, true);
+    });
     document.getElementById('btn-expand-world').addEventListener('click', expandWorldDistrict);
 
     document.querySelectorAll('.remote-action-btn[data-action]').forEach((btn) => {
@@ -1068,12 +1339,20 @@
 
     renderStudioPickers();
 
-    const existingMine = myKidIds.filter((id) => allCharacters.some((c) => c.id === id));
-    if (existingMine.length) {
-      activeCharId = existingMine[existingMine.length - 1];
+    const urlCharId = new URLSearchParams(location.search).get('char');
+    const urlChar = urlCharId ? allCharacters.find((c) => c.id === urlCharId) : null;
+    if (urlChar) {
+      saveKidId(urlChar.id);
+      activeCharId = urlChar.id;
       switchTab('play');
     } else {
-      renderKidSwitcher();
+      const existingMine = myKidIds.filter((id) => allCharacters.some((c) => c.id === id));
+      if (existingMine.length) {
+        activeCharId = existingMine[existingMine.length - 1];
+        switchTab('play');
+      } else {
+        renderKidSwitcher();
+      }
     }
 
     connectWs();

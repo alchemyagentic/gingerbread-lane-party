@@ -416,14 +416,29 @@ body.join-page {
 .capture-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .hidden-input { display: none; }
 
-.style-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.glow-reassurance {
+  margin: 0 0 9px;
+  padding: 8px 11px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, #fff6df 0%, #fef0cc 100%);
+  border: 1.5px solid #d7aa4c;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--ink-brown);
+}
+
+.glow-reassurance strong { color: var(--holly-red-dark); }
+
+.style-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .style-tile {
-  padding: 9px 7px;
-  border-radius: 14px;
+  position: relative;
+  padding: 10px 8px 9px;
+  border-radius: 15px;
   border: 2.5px solid #d5ba90;
-  background: rgba(255, 253, 248, 0.88);
+  background: rgba(255, 253, 248, 0.92);
   text-align: center;
   cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease;
 }
 
 .style-tile.is-selected {
@@ -432,8 +447,168 @@ body.join-page {
   box-shadow: 0 0 0 3px rgba(185, 43, 39, 0.18);
 }
 
-.style-tile strong { display: block; font-size: 12px; color: var(--ink-brown); line-height: 1.2; }
-.style-tile span { display: block; font-size: 10px; color: var(--ink-soft); margin-top: 3px; line-height: 1.2; }
+.style-tile .style-pill-badge {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 800;
+  margin-bottom: 4px;
+  background: rgba(31, 92, 58, 0.12);
+  color: var(--pine-dark);
+}
+
+.style-tile.is-fresh .style-pill-badge {
+  background: linear-gradient(90deg, #b92b27, #d69c2f);
+  color: #fffaf0;
+}
+
+.style-tile strong { display: block; font-size: 12.5px; color: var(--ink-brown); line-height: 1.2; }
+.style-tile span { display: block; font-size: 10.5px; color: var(--ink-soft); margin-top: 3px; line-height: 1.25; }
+
+/* 9:16 Vertical TikTok / Instagram Reel Studio */
+.reel-studio-box {
+  padding: 13px 14px;
+  border-radius: 20px;
+  background: linear-gradient(155deg, #1b2442 0%, #2b1838 55%, #161d34 100%);
+  border: 2.5px solid var(--brass-gold);
+  color: var(--cream);
+  box-shadow: 0 10px 26px rgba(10, 12, 24, 0.35);
+}
+
+.reel-studio-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.reel-studio-header h4 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 16px;
+  color: var(--brass-light);
+}
+
+.reel-badge-916 {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 226, 145, 0.18);
+  border: 1px solid rgba(255, 226, 145, 0.55);
+  color: var(--brass-light);
+  font-size: 10.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.reel-vibe-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px;
+  margin: 9px 0;
+}
+
+.reel-vibe-btn {
+  padding: 8px 8px;
+  border-radius: 13px;
+  border: 2px solid rgba(255, 226, 145, 0.28);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--cream);
+  text-align: left;
+  cursor: pointer;
+}
+
+.reel-vibe-btn.is-selected {
+  border-color: var(--brass-light);
+  background: rgba(230, 179, 74, 0.22);
+  box-shadow: 0 0 0 2px rgba(255, 226, 145, 0.2);
+}
+
+.reel-vibe-btn strong { display: block; font-size: 12px; color: #fff7e8; }
+.reel-vibe-btn small { display: block; font-size: 10px; opacity: 0.85; margin-top: 2px; line-height: 1.2; }
+
+.reel-voice-bar {
+  margin: 6px 0 9px;
+  padding: 9px 10px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1.5px dashed rgba(255, 226, 145, 0.5);
+}
+
+.reel-voice-bar.is-hidden { display: none; }
+
+.reel-preview-wrap {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.reel-phone-frame {
+  width: min(236px, 76%);
+  aspect-ratio: 9 / 16;
+  border-radius: 22px;
+  overflow: hidden;
+  border: 3px solid var(--brass-light);
+  background: #090e1a;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+}
+
+.reel-phone-frame video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.reel-share-row {
+  width: 100%;
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.reel-history-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.reel-hist-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 226, 145, 0.4);
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--cream);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.reel-hist-pill.is-active {
+  background: var(--brass-light);
+  color: var(--ink-brown);
+  border-color: #fff;
+}
+
+/* One-Tap Art Style Switcher / Re-Roll Card */
+.style-remix-box {
+  padding: 12px 13px;
+  border-radius: 18px;
+  background: rgba(255, 253, 248, 0.9);
+  border: 2px solid #d5ba90;
+}
+
+.style-remix-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px;
+  margin-top: 8px;
+}
 
 .picker-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .picker-tile {

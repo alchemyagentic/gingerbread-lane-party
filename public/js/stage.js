@@ -672,9 +672,14 @@
     if (!entry) return;
 
     if (action === 'spotlight') return openSpotlight(id, 'poses');
+    if (action === 'spotlight-reel') {
+      const reel = (entry.char.socialReels && entry.char.socialReels[0]) || null;
+      if (reel && reel.url) return openPremiereVideo(entry.char, reel.url, `${reel.emoji || '📱'} ${reel.vibeName || '9:16 Holiday Reel'}`);
+      return openSpotlight(id, 'video');
+    }
     if (action === 'spotlight-video') {
-      const vidUrl = entry.char.talkingVideoUrl || entry.char.livingVideoUrl;
-      if (vidUrl) return openPremiereVideo(entry.char);
+      const vidUrl = entry.char.talkingVideoUrl || entry.char.livingVideoUrl || (entry.char.socialReels && entry.char.socialReels[0]?.url);
+      if (vidUrl) return openPremiereVideo(entry.char, vidUrl);
       return openSpotlight(id, 'video');
     }
     if (action === 'spotlight-3d') return openSpotlight(id, '3d');
@@ -837,14 +842,15 @@
     showBanner('🎄 The Gingerbread Lane Tree is twinkling! ✨', 2800);
   }
 
-  // Dramatic CBS 1964 Talking Claymation Video Premiere on TV!
-  function openPremiereVideo(char) {
-    const vidUrl = char.talkingVideoUrl || char.livingVideoUrl;
+  // Dramatic Holiday Special Video Premiere on TV (supports both 16:9 TV & 9:16 Vertical Reels!)
+  function openPremiereVideo(char, customUrl = null, customBadge = null) {
+    const vidUrl = customUrl || char.talkingVideoUrl || char.livingVideoUrl;
     if (!vidUrl) return;
     if (premiereCloseTimer) clearTimeout(premiereCloseTimer);
 
     document.getElementById('premiere-badge').textContent =
-      char.subjectType === 'pet' ? '🐾 Special Guest Bark Premiere 🐾' : '★ 1964 Holiday Special Premiere ★';
+      customBadge ||
+      (char.subjectType === 'pet' ? '🐾 Special Guest Bark Premiere 🐾' : '★ Holiday Special Premiere ★');
     document.getElementById('premiere-title').textContent = `${char.name} Live from North Pole Nashville!`;
     const frame = document.getElementById('premiere-frame');
     frame.innerHTML = '';
@@ -855,12 +861,13 @@
     vid.controls = true;
     vid.playsInline = true;
     vid.loop = true;
+    vid.style.cssText = 'max-height: 62vh; width: 100%; object-fit: contain; background: #090e1a;';
     frame.appendChild(vid);
 
     const dl = document.getElementById('premiere-download');
     dl.href = vidUrl;
     dl.style.display = 'inline-flex';
-    dl.textContent = '⬇️ Download Movie';
+    dl.textContent = '⬇️ Download Video';
 
     window.HolidayAudio.playArrival();
     openModal('modal-premiere');
@@ -1212,17 +1219,21 @@
       const idx = appState.characters.findIndex((c) => c.id === msg.character.id);
       if (idx >= 0) appState.characters[idx] = msg.character;
       else appState.characters.push(msg.character);
-      const celebrateText = msg.outfitChanged
-        ? `👕 ${msg.character.name} debuted a brand-new look!`
-        : msg.model3dReady
-          ? `🧊 ${msg.character.name}'s 3D Clay Figurine is ready to spin!`
-          : msg.sheetReady
-            ? `✨ ${msg.character.name} unlocked 4-pose Stop-Motion Animations!`
-            : null;
+      const celebrateText = msg.styleChanged
+        ? `🎨 ${msg.character.name} transformed into ${msg.styleName || 'a brand-new art style'}!`
+        : msg.outfitChanged
+          ? `👕 ${msg.character.name} debuted a brand-new look!`
+          : msg.reelReady
+            ? `📱 ${msg.character.name}'s 9:16 TikTok / IG Holiday Reel is ready!`
+            : msg.model3dReady
+              ? `🧊 ${msg.character.name}'s 3D Figurine is ready to spin!`
+              : msg.sheetReady
+                ? `✨ ${msg.character.name} unlocked 4-pose Animated Actions!`
+                : null;
       renderCharacter(msg.character, { celebrateText });
       updateGuestCounters();
 
-      // Auto-Premiere Talking / Living Claymation Movie on the Big TV!
+      // Auto-Premiere Talking / Living Holiday Movie on the Big TV!
       if (msg.premiereVideo && !isEmbed) {
         openPremiereVideo(msg.character);
       }

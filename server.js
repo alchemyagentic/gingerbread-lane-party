@@ -160,6 +160,7 @@ app.get('/api/state', (req, res) => {
       props: catalog.PROPS,
       petProps: catalog.PET_PROPS,
       styles: catalog.STYLES,
+      reelVibes: catalog.REEL_VIBES,
       districts: catalog.getDistrictsForVillage(village),
       zones: catalog.getAllZonesForVillage(village),
       phrases: catalog.QUICK_PHRASES,
@@ -284,13 +285,17 @@ app.post(
 
       const wardrobe = {};
       if (heroUrl) {
-        wardrobe[outfitId] = {
+        const entry = {
+          styleId,
           outfitId,
           propId,
           heroUrl,
           frames: { idle: heroUrl },
           sheetStatus: heroPngBuf ? 'generating' : 'none',
         };
+        wardrobe[`${styleId}__${outfitId}__${propId}`] = entry;
+        wardrobe[`${styleId}__${outfitId}`] = entry;
+        wardrobe[outfitId] = entry;
       }
 
       const character = {
@@ -313,6 +318,8 @@ app.post(
         livingVideoStatus: voiceFile && heroPngBuf ? 'generating' : 'idle',
         talkingVideoUrl: null,
         talkingVideoStatus: voiceFile && heroPngBuf ? 'generating' : 'idle',
+        socialReels: [],
+        socialReelStatus: 'idle',
         model3dUrl: null,
         model3dStatus: 'idle',
         sheetStatus: heroPngBuf ? 'generating' : 'none',
@@ -330,7 +337,7 @@ app.post(
 
       res.status(201).json({ character });
 
-      // Background Stage 2: 4-Pose Animated Stop-Motion Sprite Sheet!
+      // Background Stage 2: 4-Pose Animated Action Sprite Sheet!
       if (heroPngBuf && engine.getEngineStatus().falEnabled) {
         generateSpriteSheetInBackground({ slug, charId: id, subjectType, outfitId, heroPngBuf, heroFalUrl, styleId });
       }
@@ -356,6 +363,7 @@ app.post(
 async function generateSpriteSheetInBackground({ slug, charId, subjectType, outfitId, heroPngBuf, heroFalUrl, styleId }) {
   const { uploads } = store.getVillageDir(slug);
   const mediaPrefix = `/media/${slug}`;
+  const sheetStamp = Date.now().toString(36);
   try {
     const { frames } = await engine.forgeActionSpriteSheet({
       heroBuffer: heroPngBuf,
@@ -366,7 +374,7 @@ async function generateSpriteSheetInBackground({ slug, charId, subjectType, outf
 
     const frameUrls = {};
     for (const [poseKey, buf] of Object.entries(frames)) {
-      const fname = `pose-${charId}-${outfitId}-${poseKey}.png`;
+      const fname = `pose-${charId}-${styleId}-${outfitId}-${sheetStamp}-${poseKey}.png`;
       fs.writeFileSync(path.join(uploads, fname), buf);
       frameUrls[poseKey] = `${mediaPrefix}/${fname}`;
     }
@@ -375,14 +383,21 @@ async function generateSpriteSheetInBackground({ slug, charId, subjectType, outf
     if (!current) return;
 
     const wardrobe = { ...(current.wardrobe || {}) };
-    wardrobe[outfitId] = {
-      ...(wardrobe[outfitId] || { outfitId, heroUrl: current.heroUrl }),
+    const styleKey = `${styleId}__${outfitId}`;
+    const fullKey = `${styleId}__${outfitId}__${current.propId || 'auto'}`;
+    const updatedEntry = {
+      ...(wardrobe[styleKey] || wardrobe[outfitId] || { styleId, outfitId, heroUrl: current.heroUrl }),
       frames: frameUrls,
       sheetStatus: 'ready',
     };
+    wardrobe[styleKey] = updatedEntry;
+    wardrobe[fullKey] = updatedEntry;
+    if ((current.styleId || 'mix') === styleId) {
+      wardrobe[outfitId] = updatedEntry;
+    }
 
     const patch = { wardrobe };
-    if (current.outfitId === outfitId) {
+    if (current.outfitId === outfitId && (current.styleId || 'mix') === styleId) {
       patch.frames = frameUrls;
       patch.sheetStatus = 'ready';
     }
@@ -392,7 +407,7 @@ async function generateSpriteSheetInBackground({ slug, charId, subjectType, outf
   } catch (err) {
     console.error(`Sprite sheet failed for ${charId}:`, err.message);
     const current = store.getCharacter(slug, charId);
-    if (current) {
+    if (current && (current.styleId || 'mix') === styleId && current.outfitId === outfitId) {
       const updated = store.updateCharacter(slug, charId, { sheetStatus: 'error' });
       broadcastToVillage(slug, { type: 'character:updated', character: updated });
     }
@@ -429,7 +444,101 @@ async function generateTalkingVideoInBackground({ slug, charId, subjectType, her
   }
 }
 
-// TRUE WARDROBE CHANGE (Person OR Pet!)
+// ONE-TAP SWITCH ART STYLE OR RE-ROLL FRESH LOOK (Zero re-upload — always love your character!)
+app.post('/api/characters/:id/style', async (req, res) => {
+  const slug = resolveSlug(req);
+  const { uploads } = store.getVillageDir(slug);
+  const mediaPrefix = `/media/${slug}`;
+
+  try {
+    const char = store.getCharacter(slug, req.params.id);
+    if (!char) return res.status(404).json({ error: 'Character not found' });
+
+    const subjectType = char.subjectType || 'person';
+    const styleObj = catalog.getStyle(req.body?.styleId || char.styleId);
+    const styleId = styleObj.id;
+    const forceReroll = Boolean(req.body?.force) || styleId === (char.styleId || 'mix');
+    const outfitId = char.outfitId;
+    const propId = char.propId || 'auto';
+    const cacheKey = `${styleId}__${outfitId}__${propId}`;
+    const styleKey = `${styleId}__${outfitId}`;
+
+    // Instant switch if we already sculpted this exact style + outfit (unless user explicitly tapped Re-Roll!)
+    const cached = !forceReroll && (char.wardrobe?.[cacheKey] || char.wardrobe?.[styleKey]);
+    if (cached && cached.heroUrl) {
+      const updated = store.updateCharacter(slug, char.id, {
+        styleId,
+        baseHeroUrl: cached.heroUrl,
+        heroUrl: cached.heroUrl,
+        frames: cached.frames || { idle: cached.heroUrl },
+        sheetStatus: cached.sheetStatus || 'ready',
+      });
+      broadcastToVillage(slug, { type: 'character:updated', character: updated, styleChanged: true, styleName: styleObj.name });
+      return res.json({ character: updated, cached: true });
+    }
+
+    const refPhotoBuffers = [];
+    for (const u of (char.refPhotoUrls || []).slice(0, 3)) {
+      const p = path.join(uploads, path.basename(u));
+      if (fs.existsSync(p)) refPhotoBuffers.push(fs.readFileSync(p));
+    }
+    if (!refPhotoBuffers.length && char.heroUrl) {
+      const hp = path.join(uploads, path.basename(char.heroUrl));
+      if (fs.existsSync(hp)) refPhotoBuffers.push(fs.readFileSync(hp));
+    }
+    if (!refPhotoBuffers.length) {
+      return res.status(400).json({ error: 'Original reference photos not found for re-styling' });
+    }
+
+    // Notice: NO baseHeroBuf lock when switching art styles or re-rolling so the new art style shines 100%!
+    const forged = await engine.forgeHeroCharacter({
+      refPhotoBuffers,
+      baseHeroBuf: null,
+      subjectType,
+      outfitId,
+      propId,
+      styleId,
+      customNotes: char.customNotes || '',
+    });
+
+    const fname = `char-${char.id}-${styleId}-${outfitId}-${Date.now().toString(36)}.png`;
+    fs.writeFileSync(path.join(uploads, fname), forged.normalizedPng);
+    const heroUrl = `${mediaPrefix}/${fname}`;
+
+    const wardrobe = { ...(char.wardrobe || {}) };
+    const entry = { styleId, outfitId, propId, heroUrl, frames: { idle: heroUrl }, sheetStatus: 'generating' };
+    wardrobe[cacheKey] = entry;
+    wardrobe[styleKey] = entry;
+    wardrobe[outfitId] = entry;
+
+    const updated = store.updateCharacter(slug, char.id, {
+      styleId,
+      baseHeroUrl: heroUrl,
+      heroUrl,
+      frames: { idle: heroUrl },
+      wardrobe,
+      sheetStatus: 'generating',
+    });
+
+    broadcastToVillage(slug, { type: 'character:updated', character: updated, styleChanged: true, styleName: styleObj.name });
+    res.json({ character: updated, cached: false });
+
+    generateSpriteSheetInBackground({
+      slug,
+      charId: char.id,
+      subjectType,
+      outfitId,
+      heroPngBuf: forged.normalizedPng,
+      heroFalUrl: forged.falUrl,
+      styleId,
+    });
+  } catch (err) {
+    console.error('Style switch / remix error:', err);
+    res.status(500).json({ error: err.message || 'Could not switch character style' });
+  }
+});
+
+// TRUE WARDROBE CHANGE (Person OR Pet, respects active art style!)
 app.post('/api/characters/:id/outfit', async (req, res) => {
   const slug = resolveSlug(req);
   const { uploads } = store.getVillageDir(slug);
@@ -440,12 +549,17 @@ app.post('/api/characters/:id/outfit', async (req, res) => {
     if (!char) return res.status(404).json({ error: 'Character not found' });
 
     const subjectType = char.subjectType || 'person';
+    const styleId = char.styleId || 'mix';
     const outfitId = catalog.getOutfit(req.body.outfitId, subjectType).id;
     const propId = req.body.propId !== undefined ? catalog.getProp(req.body.propId, subjectType).id : char.propId;
     const forceRegen = Boolean(req.body.force);
-    const cacheKey = `${outfitId}__${propId}`;
+    const cacheKey = `${styleId}__${outfitId}__${propId}`;
+    const styleKey = `${styleId}__${outfitId}`;
 
-    const existingLook = !forceRegen && (char.wardrobe?.[cacheKey] || (propId === char.propId ? char.wardrobe?.[outfitId] : null));
+    const legacyLook = propId === char.propId && char.wardrobe?.[outfitId] && (!char.wardrobe[outfitId].styleId || char.wardrobe[outfitId].styleId === styleId)
+      ? char.wardrobe[outfitId]
+      : null;
+    const existingLook = !forceRegen && (char.wardrobe?.[cacheKey] || char.wardrobe?.[styleKey] || legacyLook);
     if (existingLook && existingLook.heroUrl) {
       const updated = store.updateCharacter(slug, char.id, {
         outfitId,
@@ -475,17 +589,19 @@ app.post('/api/characters/:id/outfit', async (req, res) => {
       subjectType,
       outfitId,
       propId,
-      styleId: char.styleId || 'mix',
+      styleId,
       customNotes: char.customNotes || '',
     });
 
-    const fname = `char-${char.id}-${outfitId}-${Date.now().toString(36)}.png`;
+    const fname = `char-${char.id}-${styleId}-${outfitId}-${Date.now().toString(36)}.png`;
     fs.writeFileSync(path.join(uploads, fname), forged.normalizedPng);
     const heroUrl = `${mediaPrefix}/${fname}`;
 
     const wardrobe = { ...(char.wardrobe || {}) };
-    wardrobe[cacheKey] = { outfitId, propId, heroUrl, frames: { idle: heroUrl }, sheetStatus: 'generating' };
-    wardrobe[outfitId] = wardrobe[cacheKey];
+    const entry = { styleId, outfitId, propId, heroUrl, frames: { idle: heroUrl }, sheetStatus: 'generating' };
+    wardrobe[cacheKey] = entry;
+    wardrobe[styleKey] = entry;
+    wardrobe[outfitId] = entry;
 
     const updated = store.updateCharacter(slug, char.id, {
       outfitId,
@@ -506,11 +622,100 @@ app.post('/api/characters/:id/outfit', async (req, res) => {
       outfitId,
       heroPngBuf: forged.normalizedPng,
       heroFalUrl: forged.falUrl,
-      styleId: char.styleId || 'mix',
+      styleId,
     });
   } catch (err) {
     console.error('Outfit swap error:', err);
     res.status(500).json({ error: err.message || 'Could not change outfit' });
+  }
+});
+
+// NATIVE 9:16 VERTICAL TIKTOK / INSTAGRAM REELS / STORIES VIDEO CREATOR!
+app.post('/api/characters/:id/social-reel', upload.single('audio'), async (req, res) => {
+  const slug = resolveSlug(req);
+  const village = store.getVillage(slug);
+  const { uploads } = store.getVillageDir(slug);
+  const mediaPrefix = `/media/${slug}`;
+
+  try {
+    const char = store.getCharacter(slug, req.params.id);
+    if (!char) return res.status(404).json({ error: 'Character not found' });
+    if (!char.heroUrl) return res.status(400).json({ error: 'Character not sculpted yet' });
+
+    const heroPath = path.join(uploads, path.basename(char.heroUrl));
+    if (!fs.existsSync(heroPath)) return res.status(404).json({ error: 'Character image file missing' });
+
+    const vibe = catalog.getReelVibe(req.body?.vibeId);
+    let audioBuffer = null;
+    let audioMime = 'audio/wav';
+    let voiceAudioUrl = char.voiceAudioUrl || null;
+
+    if (req.file) {
+      const aName = `voice-${char.id}-${Date.now().toString(36)}.wav`;
+      fs.writeFileSync(path.join(uploads, aName), req.file.buffer);
+      voiceAudioUrl = `${mediaPrefix}/${aName}`;
+      audioBuffer = req.file.buffer;
+      audioMime = req.file.mimetype || 'audio/wav';
+    } else if (vibe.requiresVoice && voiceAudioUrl) {
+      const ap = path.join(uploads, path.basename(voiceAudioUrl));
+      if (fs.existsSync(ap)) audioBuffer = fs.readFileSync(ap);
+    }
+
+    if (vibe.requiresVoice && !audioBuffer) {
+      return res.status(400).json({ error: 'Record a quick 5-second voice greeting or dog bark first for a Talking Story Reel!' });
+    }
+
+    store.updateCharacter(slug, char.id, { voiceAudioUrl, socialReelStatus: 'generating' });
+    broadcastToVillage(slug, { type: 'character:updated', character: store.getCharacter(slug, char.id) });
+
+    // Pick backdrop (use vibe's signature scene, or custom district image if character stands in a custom district)
+    let backdropPath = path.join(__dirname, 'public', 'assets', 'scenes', `${vibe.backdrop || 'nashville'}.jpg`);
+    const districts = catalog.getDistrictsForVillage(village);
+    const charDistrict = districts.find((d) => d.id === char.districtId);
+    if (charDistrict && !charDistrict.builtin && charDistrict.image.startsWith(`/media/${slug}/`)) {
+      const customBg = path.join(uploads, path.basename(charDistrict.image));
+      if (fs.existsSync(customBg)) backdropPath = customBg;
+    }
+
+    const { mp4Buf } = await engine.forgeSocialReel({
+      heroBuffer: fs.readFileSync(heroPath),
+      subjectType: char.subjectType || 'person',
+      styleId: char.styleId || 'mix',
+      outfitId: char.outfitId,
+      vibeId: vibe.id,
+      backdropPath,
+      audioBuffer,
+      audioMime,
+    });
+
+    const reelId = uuidv4().slice(0, 8);
+    const vName = `reel-${char.id}-${vibe.id}-${Date.now().toString(36)}.mp4`;
+    fs.writeFileSync(path.join(uploads, vName), mp4Buf);
+    const reel = {
+      id: reelId,
+      vibeId: vibe.id,
+      vibeName: vibe.name,
+      emoji: vibe.emoji,
+      aspectRatio: '9:16',
+      url: `${mediaPrefix}/${vName}`,
+      createdAt: Date.now(),
+    };
+
+    const existingReels = Array.isArray(char.socialReels) ? char.socialReels : [];
+    const socialReels = [reel, ...existingReels].slice(0, 12);
+
+    const updated = store.updateCharacter(slug, char.id, {
+      socialReels,
+      socialReelStatus: 'ready',
+    });
+
+    broadcastToVillage(slug, { type: 'character:updated', character: updated, reelReady: true });
+    res.status(201).json({ character: updated, reel });
+  } catch (err) {
+    console.error('Social reel error:', err);
+    const failed = store.updateCharacter(slug, req.params.id, { socialReelStatus: 'error' });
+    if (failed) broadcastToVillage(slug, { type: 'character:updated', character: failed });
+    res.status(500).json({ error: err.message || 'Could not generate 9:16 social reel' });
   }
 });
 
@@ -568,7 +773,7 @@ app.post('/api/characters/:id/talking-video', upload.single('audio'), async (req
   }
 });
 
-// 5-SECOND LIVING STOP-MOTION MOVIE (Generated Holiday Sound!)
+// 5-SECOND LIVING HOLIDAY MOVIE (Generated Holiday Sound!)
 app.post('/api/characters/:id/living-video', async (req, res) => {
   const slug = resolveSlug(req);
   const village = store.getVillage(slug);
@@ -591,6 +796,7 @@ app.post('/api/characters/:id/living-video', async (req, res) => {
     const { mp4Buf } = await engine.forgeLivingVideo({
       heroBuffer: fs.readFileSync(heroPath),
       subjectType: char.subjectType || 'person',
+      styleId: char.styleId || 'mix',
       districtName: district.name,
       outfitId: char.outfitId,
     });

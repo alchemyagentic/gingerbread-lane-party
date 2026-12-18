@@ -6,15 +6,15 @@
     <title>Langtry &amp; Friends — Holiday Character Studio &amp; World</title>
     <meta name="description" content="Transform family, kids, and dogs into real 1960s Rankin/Bass stop-motion characters with talking lip-sync, 3D toys, and an expanding Nashville holiday world!" />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>" />
-    <link rel="stylesheet" href="/css/theme.css?v=3" />
-    <link rel="stylesheet" href="/css/join.css?v=3" />
+    <link rel="stylesheet" href="/css/theme.css?v=4" />
+    <link rel="stylesheet" href="/css/join.css?v=5" />
     <script type="module" src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"></script>
   </head>
   <body class="join-page">
     <div class="join-shell">
       <header class="join-header">
         <h1 id="booth-party-title">🎸 Langtry &amp; Friends</h1>
-        <p id="booth-party-sub">North Pole Nashville • Become a Real 1960s Holiday Character!</p>
+        <p id="booth-party-sub">North Pole Nashville • People, Kids &amp; Dogs Welcome!</p>
       </header>
 
       <div id="kid-switcher" class="kid-switcher"></div>
@@ -41,8 +41,11 @@
 
           <div class="section-block">
             <div class="section-label" id="label-photo-step">
-              2. Snap Guided Photo(s) — or Pick from Library!
-              <small>1–3 well-lit shots</small>
+              2. Pick a Favorite Photo — or Snap Live!
+              <small>1–3 shots</small>
+            </div>
+            <div id="glow-reassurance" class="glow-reassurance">
+              ✨ <strong>Camera-shy tonight?</strong> Pick <em>any</em> favorite photo from your camera roll (even an old vacation pic!) — Holiday Magic always gives everyone their radiant best-day glow, and you can switch styles or re-roll in one tap!
             </div>
             <div class="capture-row">
               <button id="btn-open-camera" class="btn-festive" type="button">📷 Guided Camera</button>
@@ -75,17 +78,17 @@
 
             <div id="photo-thumbs" class="photo-thumbs"></div>
             <div id="light-tip" class="light-tip">
-              💡 <strong>Quick Tip:</strong> One clear, well-lit front photo works great! Adding a 2nd angle makes the likeness even more uncanny.
+              💡 <strong>Quick Tip:</strong> One clear front photo works great — adding a 2nd angle makes the likeness even more uncanny!
             </div>
           </div>
 
           <div class="section-block">
             <div class="section-label">
               3. Record a 5-Sec Voice / Bark!
-              <small>Optional — Talking Claymation!</small>
+              <small>Optional — Talking Video!</small>
             </div>
             <div class="voice-box">
-              <div style="font-size: 13px; font-weight: 700">🎤 Make your clay character TALK (or bark!) on the big TV in your own voice!</div>
+              <div style="font-size: 13px; font-weight: 700">🎤 Make your character TALK (or bark!) on the big TV &amp; in 9:16 Reels!</div>
               <div id="studio-voice-prompt" class="voice-prompt-quote">“Merry Christmas, y’all! Welcome to Langtry &amp; Friends!”</div>
               <div class="voice-meter"><div id="studio-voice-fill" class="voice-meter-fill"></div></div>
               <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
@@ -101,7 +104,10 @@
           </div>
 
           <div class="section-block">
-            <div class="section-label">4. Pick Your 1960s Holiday Style</div>
+            <div class="section-label">
+              4. Pick Your Character Art Style
+              <small>Classics + 3 Fresh Takes ✨</small>
+            </div>
             <div id="studio-styles" class="style-grid"></div>
           </div>
 
@@ -230,12 +236,59 @@
             </div>
           </div>
 
-          <!-- Talking Claymation Lip-Sync Voice Studio on Remote! -->
+          <!-- 📱 9:16 VERTICAL TIKTOK / INSTAGRAM REELS & STORIES STUDIO! -->
+          <div class="section-block">
+            <div class="reel-studio-box">
+              <div class="reel-studio-header">
+                <h4>📱 TikTok &amp; Instagram Reel Studio</h4>
+                <span class="reel-badge-916">9:16 Vertical + Sound</span>
+              </div>
+              <p style="margin: 0 0 6px; font-size: 12px; opacity: 0.9">
+                Make a vertical holiday video with music or your own voice — share straight to TikTok, IG Reels/Stories, or Messages in 1 tap!
+              </p>
+
+              <div id="reel-vibes" class="reel-vibe-grid"></div>
+
+              <div id="reel-voice-bar" class="reel-voice-bar is-hidden">
+                <div id="reel-voice-status" style="font-size: 11.5px; color: var(--brass-light); margin-bottom: 6px">
+                  🎤 Record a 5-sec voice greeting or dog bark for your vertical Talking Story!
+                </div>
+                <div class="voice-meter"><div id="reel-voice-fill" class="voice-meter-fill"></div></div>
+                <button id="btn-reel-record-voice" class="btn-festive btn-cream" style="width: 100%; padding: 7px 10px; font-size: 12.5px" type="button">
+                  🎤 Record Fresh 5-Sec Voice / Bark
+                </button>
+              </div>
+
+              <button id="btn-make-reel" class="btn-festive btn-brass" style="width: 100%; padding: 11px; font-size: 14.5px" type="button">
+                📱 Create 9:16 TikTok / IG Reel (~8s)
+              </button>
+
+              <div id="reel-preview-wrap" class="reel-preview-wrap is-hidden">
+                <div class="reel-phone-frame">
+                  <video id="reel-video-player" controls playsinline loop></video>
+                </div>
+                <div id="reel-history-row" class="reel-history-row"></div>
+                <div class="reel-share-row">
+                  <button id="btn-share-reel" class="btn-festive btn-brass" style="flex: 1; padding: 9px 12px; font-size: 13px" type="button">
+                    📤 Share to TikTok / IG
+                  </button>
+                  <a id="link-download-reel" href="#" download class="btn-festive btn-cream" style="padding: 9px 12px; font-size: 13px">
+                    ⬇️ Save MP4
+                  </a>
+                  <button id="btn-reel-on-tv" class="btn-festive btn-pine" style="padding: 9px 12px; font-size: 13px" type="button">
+                    📺 TV
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Talking Claymation Lip-Sync Voice Studio on Remote (16:9 Big TV)! -->
           <div class="section-block">
             <div class="voice-box">
-              <div style="font-size: 14px; font-weight: 800; color: var(--brass-light)">🎤 Talking / Barking Claymation Lip-Sync!</div>
+              <div style="font-size: 14px; font-weight: 800; color: var(--brass-light)">🎤 Talking / Barking TV Premiere (16:9)!</div>
               <p style="margin: 3px 0 8px; font-size: 12px; opacity: 0.9">
-                Record 5 seconds of your voice (or your dog barking!) — your Rankin/Bass figurine will lip-sync &amp; premiere live on the TV!
+                Record 5 seconds of your voice (or your dog barking!) — your character will lip-sync &amp; premiere live on the Big TV!
               </p>
               <div class="voice-meter"><div id="play-voice-fill" class="voice-meter-fill"></div></div>
               <button id="btn-play-record-talk" class="btn-festive btn-brass" style="width: 100%; padding: 10px; font-size: 14px" type="button">
@@ -247,14 +300,14 @@
           <!-- Living 5s Movie + 360° 3D Spin Toy Showcase -->
           <div class="magic-showcase-grid">
             <div class="magic-box">
-              <h4>🎬 Talking / Living Movie</h4>
+              <h4>🎬 TV Holiday Movie</h4>
               <div id="slot-living-video" class="magic-media-slot"></div>
               <button id="btn-forge-video" class="btn-festive btn-brass" style="width: 100%; padding: 8px; font-size: 12px" type="button">
                 🎬 Auto Holiday Movie
               </button>
             </div>
             <div class="magic-box">
-              <h4>🧊 360° 3D Clay Toy</h4>
+              <h4>🧊 360° 3D Spin Toy</h4>
               <div id="slot-model-3d" class="magic-media-slot"></div>
               <button id="btn-forge-3d" class="btn-festive btn-brass" style="width: 100%; padding: 8px; font-size: 12px" type="button">
                 🧊 Sculpt 3D Toy!
@@ -263,6 +316,23 @@
           </div>
 
           <div id="play-status" class="status-banner"></div>
+
+          <!-- 🎨 ONE-TAP ART STYLE SWITCHER & RE-ROLL LOOK (Always Love Your Character!) -->
+          <div class="section-block">
+            <div class="style-remix-box">
+              <div class="section-label" style="margin-bottom: 4px">
+                🎨 Switch Art Style / Re-Roll Look
+                <small>Uses your saved photo!</small>
+              </div>
+              <p style="margin: 0 0 8px; font-size: 11.5px; color: var(--ink-soft)">
+                Want a fresh take? Switch between 3D Movie Star, Plushie, Ghibli, or 1960s Clay — or tap Re-Roll for a brand-new pose &amp; glow!
+              </p>
+              <div id="play-styles" class="style-remix-grid"></div>
+              <button id="btn-reroll-look" class="btn-festive btn-cream" style="width: 100%; margin-top: 9px; padding: 9px 12px; font-size: 13.5px" type="button">
+                🎲 Re-Roll Fresh Look in Current Style (~12s)
+              </button>
+            </div>
+          </div>
 
           <div class="section-block">
             <div class="section-label">
@@ -318,6 +388,6 @@
     </nav>
 
     <script src="/js/wav-recorder.js?v=4"></script>
-    <script src="/js/join.js?v=3"></script>
+    <script src="/js/join.js?v=6"></script>
   </body>
 </html>
