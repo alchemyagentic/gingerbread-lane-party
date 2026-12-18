@@ -1,17 +1,36 @@
 (function () {
+  // Resolve village slug from /v/:slug or ?village=...
+  function getVillageSlug() {
+    const m = location.pathname.match(/^\/v\/([^/]+)/);
+    if (m) return decodeURIComponent(m[1]);
+    return new URLSearchParams(location.search).get('village') || 'langtry-and-friends';
+  }
+
+  const villageSlug = getVillageSlug();
+  const isEmbed = new URLSearchParams(location.search).get('embed') === '1';
+  if (isEmbed) document.body.classList.add('is-embed');
+
   let appState = null;
   let catalog = null;
-  let aiStatus = { enabled: false, provider: null };
+  let aiStatus = { ready: false };
   let joinUrl = `${location.origin}/join`;
   let ws = null;
 
-  const charDomMap = new Map(); // id -> { el, char, strollTimer }
+  let activeDistrict = 0; // 0, 1, 2
+  let isInterior = false;
+  let autoCruise = false;
+  let cruiseTimer = null;
+
+  const charDomMap = new Map(); // id -> { panoEl, intEl, char, strollTimer, animTimers }
   let spotlightCharId = null;
+  let spotlightTab = 'poses';
   let bannerTimer = null;
 
   // DOM refs
   const stageViewport = document.getElementById('stage-viewport');
-  const charactersLayer = document.getElementById('characters-layer');
+  const panoramaTrack = document.getElementById('panorama-track');
+  const panoLayer = document.getElementById('characters-layer-panorama');
+  const intLayer = document.getElementById('characters-layer-interior');
   const partyTitleEl = document.getElementById('party-title');
   const partySubtitleEl = document.getElementById('party-subtitle');
   const guestCountEl = document.getElementById('guest-count');
@@ -19,16 +38,27 @@
   const eventBannerEl = document.getElementById('event-banner');
   const santaSleighEl = document.getElementById('santa-sleigh');
   const frostyNpcEl = document.getElementById('frosty-npc');
-  const btnSceneToggle = document.getElementById('btn-scene-toggle');
+  const btnCruise = document.getElementById('btn-cruise');
   const btnMusic = document.getElementById('btn-music');
+  const btnPanLeft = document.getElementById('btn-pan-left');
+  const btnPanRight = document.getElementById('btn-pan-right');
   const canvas = document.getElementById('fx-canvas');
   const ctx = canvas.getContext('2d');
 
+  // Wire village-scoped QR & join URLs
+  const qrSrc = `/api/qr?village=${encodeURIComponent(villageSlug)}`;
+  document.getElementById('qr-thumb-img').src = qrSrc;
+  document.getElementById('qr-big-img').src = qrSrc;
+  const localJoinHref = villageSlug === 'langtry-and-friends' ? '/join' : `/v/${encodeURIComponent(villageSlug)}/join`;
+  document.getElementById('link-add-kid').href = localJoinHref;
+  document.getElementById('link-first-kid').href = localJoinHref;
+
   // =========================================================================
-  // 1. Snowfall, Sparkles & Interactive Snowball Canvas Engine
+  // 1. 60fps Snowfall, Musical Notes, Sparkles & Snowball Canvas Engine
   // =========================================================================
   const snowflakes = [];
   const sparkles = [];
+  const notes = [];
   const snowballs = [];
 
   function resizeCanvas() {
@@ -53,7 +83,7 @@
     return {
       x: Math.random() * w,
       y: randomY ? Math.random() * h : -12,
-      r: (1.8 + Math.random() * 3.2) * depth,
+      r: (1.8 + Math.random() * 3.1) * depth,
       vy: (0.45 + Math.random() * 0.95) * depth,
       vx: -0.35 + Math.random() * 0.7,
       wobble: Math.random() * Math.PI * 2,
@@ -61,11 +91,17 @@
     };
   }
 
-  function spawnSparkleBurst(normX, normY, count = 24, palette = ['#ffe291', '#fff7e8', '#ff8c7a', '#8de8b0']) {
+  function worldXToViewportPercent(worldX) {
+    if (isInterior) return 14 + ((worldX % 100) / 100) * 72;
+    return worldX - activeDistrict * 100;
+  }
+
+  function spawnSparkleBurst(viewX, viewY, count = 24, palette = ['#ffe291', '#fff7e8', '#ff8c7a', '#8de8b0']) {
+    if (viewX < -10 || viewX > 110) return;
     const w = stageViewport.clientWidth || 1280;
     const h = stageViewport.clientHeight || 720;
-    const cx = (normX / 100) * w;
-    const cy = (normY / 100) * h;
+    const cx = (viewX / 100) * w;
+    const cy = (viewY / 100) * h;
     for (let i = 0; i < count; i++) {
       const ang = (Math.PI * 2 * i) / count + Math.random() * 0.4;
       const spd = 1.6 + Math.random() * 4.2;
@@ -82,14 +118,30 @@
     }
   }
 
-  function launchSnowball(fromNormX, fromNormY, toNormX, toNormY) {
+  function spawnMusicalNotes(viewX, viewY, count = 8) {
+    const w = stageViewport.clientWidth || 1280;
+    const h = stageViewport.clientHeight || 720;
+    const glyphs = ['♪', '♫', '🎸', '✨'];
+    for (let i = 0; i < count; i++) {
+      notes.push({
+        x: ((viewX + (Math.random() - 0.5) * 16) / 100) * w,
+        y: ((viewY - Math.random() * 8) / 100) * h,
+        vy: -1.1 - Math.random() * 1.1,
+        vx: (Math.random() - 0.5) * 0.9,
+        life: 1,
+        glyph: glyphs[i % glyphs.length],
+      });
+    }
+  }
+
+  function launchSnowball(fromViewX, fromViewY, toViewX, toViewY) {
     const w = stageViewport.clientWidth || 1280;
     const h = stageViewport.clientHeight || 720;
     snowballs.push({
-      sx: (fromNormX / 100) * w,
-      sy: ((fromNormY - 12) / 100) * h,
-      tx: (toNormX / 100) * w,
-      ty: ((toNormY - 10) / 100) * h,
+      sx: (Math.max(5, Math.min(95, fromViewX)) / 100) * w,
+      sy: ((fromViewY - 12) / 100) * h,
+      tx: (Math.max(5, Math.min(95, toViewX)) / 100) * w,
+      ty: ((toViewY - 10) / 100) * h,
       t: 0,
       arc: 70 + Math.random() * 70,
     });
@@ -100,13 +152,12 @@
     const h = stageViewport.clientHeight || 720;
     ctx.clearRect(0, 0, w, h);
 
-    const desired = appState?.activeScene === 'interior' ? 18 : targetFlakeCount();
+    const desired = isInterior ? 16 : targetFlakeCount();
     while (snowflakes.length < desired) snowflakes.push(makeFlake(true));
     if (snowflakes.length > desired) snowflakes.length = desired;
 
     const windBoost = appState?.snowLevel === 'blizzard' ? 1.8 : 0.35;
 
-    // Draw Frosty-style painterly snowflakes
     for (const f of snowflakes) {
       f.wobble += 0.025;
       f.x += f.vx + Math.sin(f.wobble) * 0.55 + windBoost * 0.4;
@@ -119,12 +170,11 @@
       if (f.x < -14) f.x = w + 10;
 
       ctx.beginPath();
-      ctx.fillStyle = `rgba(255, 252, 245, ${appState?.activeScene === 'interior' ? f.alpha * 0.32 : f.alpha})`;
+      ctx.fillStyle = `rgba(255, 252, 245, ${isInterior ? f.alpha * 0.28 : f.alpha})`;
       ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Draw sparkles & fairy star dust
     for (let i = sparkles.length - 1; i >= 0; i--) {
       const s = sparkles[i];
       s.x += s.vx;
@@ -140,7 +190,6 @@
       ctx.fillStyle = s.color;
       ctx.translate(s.x, s.y);
       ctx.rotate(s.life * 4);
-      // 4-point vintage storybook star
       const r = s.size;
       ctx.beginPath();
       ctx.moveTo(0, -r);
@@ -152,7 +201,23 @@
       ctx.restore();
     }
 
-    // Draw arcing snowballs!
+    for (let i = notes.length - 1; i >= 0; i--) {
+      const n = notes[i];
+      n.x += n.vx;
+      n.y += n.vy;
+      n.life -= 0.012;
+      if (n.life <= 0) {
+        notes.splice(i, 1);
+        continue;
+      }
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, n.life);
+      ctx.font = '700 24px Fredoka, sans-serif';
+      ctx.fillStyle = '#ffe291';
+      ctx.fillText(n.glyph, n.x, n.y);
+      ctx.restore();
+    }
+
     for (let i = snowballs.length - 1; i >= 0; i--) {
       const sb = snowballs[i];
       sb.t += 0.032;
@@ -177,7 +242,74 @@
   }
 
   // =========================================================================
-  // 2. Stage Rendering & Character Lifecycle
+  // 2. Panoramic Camera & District Navigation (TV + Touch Swipe on Phones!)
+  // =========================================================================
+  function goToDistrict(target, { quiet = false } = {}) {
+    if (target === 'interior') {
+      isInterior = true;
+      stageViewport.classList.add('mode-interior');
+    } else {
+      isInterior = false;
+      activeDistrict = Math.max(0, Math.min(2, Number(target) || 0));
+      stageViewport.classList.remove('mode-interior');
+      panoramaTrack.style.transform = `translate3d(-${(activeDistrict * 100) / 3}%, 0, 0)`;
+    }
+
+    document.querySelectorAll('.district-pill').forEach((p) => {
+      const val = p.dataset.district;
+      const active = isInterior ? val === 'interior' : Number(val) === activeDistrict;
+      p.classList.toggle('is-active', active);
+    });
+
+    btnPanLeft.classList.toggle('is-hidden', isInterior || activeDistrict === 0);
+    btnPanRight.classList.toggle('is-hidden', isInterior || activeDistrict === 2);
+
+    if (!quiet) {
+      const names = ['🏠 Gingerbread Lane', '🎸 Honky-Tonk Holiday Square (Nashville!)', '🛷 Starlight Reindeer Barn'];
+      if (isInterior) showBanner('🔥 Cozy inside the Gingerbread Hearth!', 2200);
+      else showBanner(names[activeDistrict], 2000);
+    }
+  }
+
+  function districtIndexForX(worldX) {
+    if (worldX >= 200) return 2;
+    if (worldX >= 100) return 1;
+    return 0;
+  }
+
+  function setAutoCruise(enabled) {
+    autoCruise = enabled;
+    btnCruise.classList.toggle('is-active', enabled);
+    btnCruise.textContent = enabled ? '🎥 Panning...' : '🎥 Scenic Pan';
+    if (cruiseTimer) clearInterval(cruiseTimer);
+    if (enabled) {
+      cruiseTimer = setInterval(() => {
+        if (isInterior) return;
+        goToDistrict((activeDistrict + 1) % 3, { quiet: true });
+      }, 11000);
+    }
+  }
+
+  // Touch swipe left/right between Nashville districts on mobile phones!
+  let swipeStartX = null;
+  stageViewport.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 1 && !e.target.closest('.stage-char')) {
+      swipeStartX = e.touches[0].clientX;
+    }
+  }, { passive: true });
+  stageViewport.addEventListener('touchend', (e) => {
+    if (swipeStartX === null || isInterior) return;
+    const dx = e.changedTouches[0].clientX - swipeStartX;
+    swipeStartX = null;
+    if (Math.abs(dx) > 55) {
+      setAutoCruise(false);
+      if (dx < 0 && activeDistrict < 2) goToDistrict(activeDistrict + 1);
+      if (dx > 0 && activeDistrict > 0) goToDistrict(activeDistrict - 1);
+    }
+  }, { passive: true });
+
+  // =========================================================================
+  // 3. Stage State, Multi-Pose Characters & Live Actions
   // =========================================================================
   function showBanner(text, ms = 3600) {
     eventBannerEl.textContent = text;
@@ -188,93 +320,101 @@
 
   function applyStageSettings() {
     if (!appState) return;
-    partyTitleEl.textContent = appState.partyTitle || 'Gingerbread Lane';
-    partySubtitleEl.textContent = appState.partySubtitle || 'Christmas Party 2026';
-    const isInterior = appState.activeScene === 'interior';
-    stageViewport.classList.toggle('mode-interior', isInterior);
+    partyTitleEl.textContent = appState.partyTitle || 'Langtry & Friends';
+    partySubtitleEl.textContent = appState.partySubtitle || 'Nashville Christmas Party • 2026';
+    document.getElementById('qr-modal-title').textContent = `Join ${appState.partyTitle}! 🎄🎸`;
     stageViewport.classList.toggle('no-grain', appState.vintageGrain === false);
-    btnSceneToggle.textContent = isInterior ? '❄️ Go Outside' : '🏠 Go Inside';
     document.getElementById('input-party-title').value = appState.partyTitle || '';
 
-    // Reposition characters gracefully for interior vs village
-    for (const entry of charDomMap.values()) {
-      positionCharEl(entry.el, entry.char);
-    }
+    if (appState.activeScene === 'interior') goToDistrict('interior', { quiet: true });
+    else goToDistrict(appState.focusDistrict ?? activeDistrict, { quiet: true });
   }
 
   function updateGuestCounters() {
     const count = appState?.characters?.length || 0;
-    guestCountEl.textContent = `${count} ${count === 1 ? 'kid' : 'kids'} in village`;
+    guestCountEl.textContent = `${count} ${count === 1 ? 'character' : 'characters'}`;
     document.getElementById('host-guest-count').textContent = String(count);
     emptyInviteEl.classList.toggle('is-hidden', count > 0);
     renderHostGuestList();
   }
 
-  function getDepthScale(yPercent, customScale = 1) {
-    // True perspective scaling: kids near foreground path are bigger, near porch/tree slightly smaller
+  function getDepthSize(yPercent, customScale = 1) {
     const stageH = stageViewport.clientHeight || 720;
-    const baseSize = Math.max(92, Math.min(185, stageH * 0.21));
+    const baseSize = Math.max(96, Math.min(205, stageH * 0.24));
     const depthFactor = 0.72 + ((Math.max(60, Math.min(94, yPercent)) - 60) / 34) * 0.42;
-    return { size: Math.round(baseSize * depthFactor * (customScale || 1)), z: Math.round(yPercent * 10) };
+    return Math.round(baseSize * depthFactor * (customScale || 1));
   }
 
-  function positionCharEl(wrapper, char) {
-    let x = char.x;
-    let y = char.y;
-    if (appState?.activeScene === 'interior') {
-      // Spread characters cleanly on the floor in front of the fireplace, front rug, and tree (never standing on the cocoa table!)
-      x = 14 + (char.x / 100) * 72;
-      if (x > 34 && x < 66) {
-        // Center area: stand cheerfully in front of the cocoa table on the braided rug!
-        y = 83 + (((char.y - 60) / 35) * 6);
-      } else {
-        // Sides (by fireplace or Christmas tree): stand naturally on floor
-        y = 77 + (((char.y - 60) / 35) * 10);
-      }
-    }
-    wrapper.style.left = `${x}%`;
-    wrapper.style.top = `${y}%`;
-    const { z } = getDepthScale(y, char.scale);
-    wrapper.style.zIndex = String(Math.max(10, Math.min(90, Math.round(z / 10))));
+  function positionCharNodes(entry) {
+    const char = entry.char;
+    // Panoramic coordinate: world x is 0..300 -> percentage of 300%-wide track is x / 3!
+    entry.panoEl.style.left = `${(char.x / 3).toFixed(3)}%`;
+    entry.panoEl.style.top = `${char.y}%`;
+    entry.panoEl.style.zIndex = String(Math.max(10, Math.min(90, Math.round(char.y))));
+
+    // Cozy interior floor mapping (avoids standing on top of the wooden cocoa table!)
+    const localX = ((char.x % 100) + 100) % 100;
+    const ix = 14 + (localX / 100) * 72;
+    const iy = ix > 34 && ix < 66 ? 83 + (((char.y - 60) / 35) * 6) : 77 + (((char.y - 60) / 35) * 10);
+    entry.intEl.style.left = `${ix.toFixed(2)}%`;
+    entry.intEl.style.top = `${iy.toFixed(2)}%`;
+    entry.intEl.style.zIndex = String(Math.max(10, Math.min(90, Math.round(iy))));
   }
 
-  function renderCharacter(char, { isNew = false, celebrate = false } = {}) {
+  function renderCharacter(char, { isNew = false, celebrateText = null } = {}) {
     if (!catalog) return;
 
     let entry = charDomMap.get(char.id);
-    const { size } = getDepthScale(char.y, char.scale);
+    const size = getDepthSize(char.y, char.scale);
 
     if (!entry) {
-      const wrapper = document.createElement('div');
-      wrapper.className = `stage-char${isNew ? ' is-entering' : ''}`;
-      wrapper.dataset.id = char.id;
-      attachCharInteractions(wrapper, char.id);
-      charactersLayer.appendChild(wrapper);
-      entry = { el: wrapper, char, strollTimer: null };
+      const panoEl = document.createElement('div');
+      panoEl.className = `stage-char${isNew ? ' is-entering' : ''}`;
+      panoEl.dataset.id = char.id;
+      attachCharInteractions(panoEl, char.id, false);
+      panoLayer.appendChild(panoEl);
+
+      const intEl = document.createElement('div');
+      intEl.className = `stage-char${isNew ? ' is-entering' : ''}`;
+      intEl.dataset.id = char.id;
+      attachCharInteractions(intEl, char.id, true);
+      intLayer.appendChild(intEl);
+
+      entry = { panoEl, intEl, char, strollTimer: null, animTimers: [] };
       charDomMap.set(char.id, entry);
       scheduleGentleStroll(char.id);
     } else {
       entry.char = char;
     }
 
-    entry.el.innerHTML = '';
-    const puppet = window.PuppetRenderer.buildPuppetElement(char, catalog, { showName: true, size });
-    entry.el.appendChild(puppet);
-    positionCharEl(entry.el, char);
+    for (const container of [entry.panoEl, entry.intEl]) {
+      container.innerHTML = '';
+      const puppet = window.PuppetRenderer.buildPuppetElement(char, catalog, { showName: true, size });
+      container.appendChild(puppet);
+    }
 
-    if (isNew || celebrate) {
-      spawnSparkleBurst(char.x, char.y - 10, 28);
+    positionCharNodes(entry);
+
+    if (isNew) {
+      const targetDist = districtIndexForX(char.x);
+      if (!isInterior && targetDist !== activeDistrict) {
+        goToDistrict(targetDist, { quiet: true });
+      }
+      spawnSparkleBurst(worldXToViewportPercent(char.x), char.y - 12, 30);
       window.HolidayAudio.playArrival();
-      showBanner(
-        celebrate
-          ? `✨ ${char.name} got a Magic Claymation Makeover! ✨`
-          : `✨ Welcome to Gingerbread Lane, ${char.name}! ✨`
-      );
-      setTimeout(() => entry.el.classList.remove('is-entering'), 1100);
+      showBanner(`✨ Welcome to ${appState.partyTitle}, ${char.name}! ✨`, 4200);
+      setTimeout(() => {
+        entry.panoEl.classList.remove('is-entering');
+        entry.intEl.classList.remove('is-entering');
+      }, 1100);
+    } else if (celebrateText) {
+      spawnSparkleBurst(worldXToViewportPercent(char.x), char.y - 12, 24);
+      window.HolidayAudio.playGiggleChime();
+      showBanner(celebrateText, 3600);
     }
 
     if (spotlightCharId === char.id) {
-      openSpotlight(char.id);
+      renderSpotlightBody();
     }
   }
 
@@ -282,7 +422,9 @@
     const entry = charDomMap.get(id);
     if (!entry) return;
     if (entry.strollTimer) clearTimeout(entry.strollTimer);
-    entry.el.remove();
+    entry.animTimers.forEach((t) => clearTimeout(t));
+    entry.panoEl.remove();
+    entry.intEl.remove();
     charDomMap.delete(id);
     if (spotlightCharId === id) closeModal('modal-spotlight');
   }
@@ -290,38 +432,38 @@
   function scheduleGentleStroll(id) {
     const entry = charDomMap.get(id);
     if (!entry) return;
-    const delay = 5500 + Math.random() * 7500;
+    const delay = 6000 + Math.random() * 8000;
     entry.strollTimer = setTimeout(() => {
       const current = charDomMap.get(id);
-      if (!current || current.el.classList.contains('is-dragging')) {
+      if (!current || current.panoEl.classList.contains('is-dragging')) {
         scheduleGentleStroll(id);
         return;
       }
       const zone = window.PuppetRenderer.findById(catalog.zones, current.char.zone);
-      const b = zone.villageBounds;
-      const dx = (Math.random() - 0.5) * 8;
-      const dy = (Math.random() - 0.5) * 4;
-      const nx = Math.max(b.xMin, Math.min(b.xMax, current.char.x + dx));
-      const ny = Math.max(b.yMin, Math.min(b.yMax, current.char.y + dy));
-      current.char.x = nx;
-      current.char.y = ny;
-
-      const rig = current.el.querySelector('.puppet-rig');
-      if (rig && rig.classList.contains('is-idle')) {
-        rig.classList.remove('is-idle');
-        rig.classList.add('is-walking');
-        setTimeout(() => {
-          rig.classList.remove('is-walking');
-          rig.classList.add('is-idle');
-        }, 2200);
+      if (zone) {
+        const dx = (Math.random() - 0.5) * 7;
+        const dy = (Math.random() - 0.5) * 3.5;
+        current.char.x = Math.max(zone.xMin, Math.min(zone.xMax, current.char.x + dx));
+        current.char.y = Math.max(zone.yMin, Math.min(zone.yMax, current.char.y + dy));
       }
-      positionCharEl(current.el, current.char);
+
+      for (const el of [current.panoEl, current.intEl]) {
+        const rig = el.querySelector('.puppet-rig');
+        if (rig && rig.classList.contains('is-idle')) {
+          rig.classList.remove('is-idle');
+          rig.classList.add('is-walking');
+          setTimeout(() => {
+            rig.classList.remove('is-walking');
+            rig.classList.add('is-idle');
+          }, 2200);
+        }
+      }
+      positionCharNodes(current);
       scheduleGentleStroll(id);
     }, delay);
   }
 
-  // Click to spotlight OR drag to place kid anywhere in the village!
-  function attachCharInteractions(wrapper, id) {
+  function attachCharInteractions(wrapper, id, inInterior) {
     let dragging = false;
     let moved = false;
     let startX = 0;
@@ -342,39 +484,43 @@
         moved = true;
         wrapper.classList.add('is-dragging');
       }
-      if (!moved) return;
+      if (!moved || inInterior) return;
       const rect = stageViewport.getBoundingClientRect();
-      const x = Math.max(6, Math.min(94, ((e.clientX - rect.left) / rect.width) * 100));
+      const viewX = Math.max(4, Math.min(96, ((e.clientX - rect.left) / rect.width) * 100));
+      const worldX = activeDistrict * 100 + viewX;
       const y = Math.max(58, Math.min(94, ((e.clientY - rect.top) / rect.height) * 100));
-      wrapper.style.left = `${x}%`;
+      wrapper.style.left = `${(worldX / 3).toFixed(3)}%`;
       wrapper.style.top = `${y}%`;
     });
 
-    wrapper.addEventListener('pointerup', async (e) => {
+    wrapper.addEventListener('pointerup', (e) => {
       if (!dragging) return;
       dragging = false;
       wrapper.classList.remove('is-dragging');
-      if (moved) {
+      if (moved && !inInterior) {
         const rect = stageViewport.getBoundingClientRect();
-        const x = +Math.max(6, Math.min(94, ((e.clientX - rect.left) / rect.width) * 100)).toFixed(2);
+        const viewX = Math.max(4, Math.min(96, ((e.clientX - rect.left) / rect.width) * 100));
+        const x = +(activeDistrict * 100 + viewX).toFixed(2);
         const y = +Math.max(58, Math.min(94, ((e.clientY - rect.top) / rect.height) * 100)).toFixed(2);
         const entry = charDomMap.get(id);
         if (entry) {
           entry.char.x = x;
           entry.char.y = y;
+          positionCharNodes(entry);
         }
-        fetch(`/api/characters/${encodeURIComponent(id)}`, {
+        fetch(`/api/characters/${encodeURIComponent(id)}?village=${encodeURIComponent(villageSlug)}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ x, y }),
+          body: JSON.stringify({ x, y, village: villageSlug }),
         }).catch(() => {});
       } else {
-        openSpotlight(id);
+        openSpotlight(id, 'poses');
       }
     });
   }
 
   function showSpeechBubble(parentEl, text, ms = 3600) {
+    if (!parentEl) return;
     const existing = parentEl.querySelector('.puppet-speech');
     if (existing) existing.remove();
     const bubble = document.createElement('div');
@@ -384,62 +530,89 @@
     setTimeout(() => bubble.remove(), ms);
   }
 
+  // Trigger REAL Nano Banana 3 multi-pose sprite animations + FX!
   function triggerCharacterAction(id, action, text) {
     const entry = charDomMap.get(id);
     if (!entry) return;
-    const rig = entry.el.querySelector('.puppet-rig');
-    const root = entry.el.querySelector('.puppet-root');
 
-    if (action === 'spotlight') {
-      openSpotlight(id);
-      return;
+    if (action === 'spotlight') return openSpotlight(id, 'poses');
+    if (action === 'spotlight-video') return openSpotlight(id, 'video');
+    if (action === 'spotlight-3d') return openSpotlight(id, '3d');
+
+    // Clear previous pose timers
+    entry.animTimers.forEach((t) => clearTimeout(t));
+    entry.animTimers = [];
+
+    // Focus camera on their district if outdoor and user triggered action
+    const distIdx = districtIndexForX(entry.char.x);
+    if (!isInterior && distIdx !== activeDistrict && !autoCruise && action !== 'snowball') {
+      goToDistrict(distIdx, { quiet: true });
     }
 
-    if (action === 'say' && text && root) {
-      showSpeechBubble(root, text, 4200);
+    const roots = [entry.panoEl.querySelector('.puppet-root'), entry.intEl.querySelector('.puppet-root')].filter(Boolean);
+    const rigs = [entry.panoEl.querySelector('.puppet-rig'), entry.intEl.querySelector('.puppet-rig')].filter(Boolean);
+
+    if (action === 'say' && text) {
+      roots.forEach((r) => showSpeechBubble(r, text, 4200));
       window.HolidayAudio.playGiggleChime();
     }
 
+    const vx = worldXToViewportPercent(entry.char.x);
+
     if (action === 'snowball') {
-      const others = [...charDomMap.values()].filter((e) => e.char.id !== id);
+      const others = [...charDomMap.values()].filter((e) => e.char.id !== id && districtIndexForX(e.char.x) === activeDistrict);
       const target = others.length
-        ? others[Math.floor(Math.random() * others.length)].char
-        : { x: 88, y: 76 }; // Throw at Frosty!
-      launchSnowball(entry.char.x, entry.char.y, target.x, target.y);
-      if (root) showSpeechBubble(root, '❄️ Snowball!', 1800);
+        ? { vx: worldXToViewportPercent(others[Math.floor(Math.random() * others.length)].char.x), y: others[0].char.y }
+        : { vx: vx > 50 ? 22 : 78, y: 74 };
+      launchSnowball(vx, entry.char.y, target.vx, target.y);
+      roots.forEach((r) => {
+        if (r.setPose) r.setPose('snowball');
+        showSpeechBubble(r, '❄️ Incoming!', 1700);
+      });
+    } else if (action === 'wave') {
+      roots.forEach((r) => r.setPose && r.setPose('wave'));
+      window.HolidayAudio.playGiggleChime();
+    } else if (action === 'dance') {
+      spawnMusicalNotes(vx, entry.char.y - 18, 6);
+      // Authentic stop-motion alternating dance/idle/wave frames!
+      const seq = ['dance', 'idle', 'dance', 'wave', 'dance', 'idle'];
+      seq.forEach((pose, idx) => {
+        entry.animTimers.push(
+          setTimeout(() => roots.forEach((r) => r.setPose && r.setPose(pose)), idx * 520)
+        );
+      });
     }
 
-    const animMap = {
-      wave: 'act-wave',
-      dance: 'act-dance',
-      jump: 'act-jump',
-      spin: 'act-spin',
-      snowball: 'act-snowball',
-    };
+    const animMap = { wave: 'act-wave', dance: 'act-dance', jump: 'act-jump', spin: 'act-spin', snowball: 'act-snowball' };
     const cls = animMap[action];
-    if (rig && cls) {
-      rig.classList.remove('is-idle', 'is-walking', 'act-wave', 'act-dance', 'act-jump', 'act-spin', 'act-snowball');
-      void rig.offsetWidth;
-      rig.classList.add(cls);
-      spawnSparkleBurst(entry.char.x, entry.char.y - 12, 14);
-      setTimeout(() => {
-        rig.classList.remove(cls);
-        rig.classList.add('is-idle');
-      }, action === 'dance' ? 3900 : 2100);
+    if (cls) {
+      rigs.forEach((rig) => {
+        rig.classList.remove('is-idle', 'is-walking', 'act-wave', 'act-dance', 'act-jump', 'act-spin', 'act-snowball');
+        void rig.offsetWidth;
+        rig.classList.add(cls);
+      });
+      spawnSparkleBurst(vx, entry.char.y - 12, 16);
+      entry.animTimers.push(
+        setTimeout(() => {
+          rigs.forEach((rig) => {
+            rig.classList.remove(cls);
+            rig.classList.add('is-idle');
+          });
+          roots.forEach((r) => r.setPose && r.setPose('idle'));
+        }, action === 'dance' ? 3500 : 2200)
+      );
     }
   }
 
   // =========================================================================
-  // 3. Global Village Magic Events
+  // 4. Global Holiday & Nashville Magic Events
   // =========================================================================
   function triggerSantaFlyby() {
     santaSleighEl.classList.remove('is-flying');
     void santaSleighEl.offsetWidth;
     santaSleighEl.classList.add('is-flying');
     window.HolidayAudio.playSleighBells(0, 2.2);
-    showBanner('🛷 Ho! Ho! Ho! Santa & Rudolph are flying over Gingerbread Lane! ✨', 5200);
-
-    // Shimmer trail across the sky
+    showBanner(`🛷 Ho! Ho! Ho! Santa & Rudolph flying over ${appState?.partyTitle || 'North Pole Nashville'}! ✨`, 5200);
     let step = 0;
     const trail = setInterval(() => {
       step++;
@@ -448,8 +621,19 @@
     }, 520);
   }
 
+  function triggerOpryJam() {
+    if (!isInterior && activeDistrict !== 1) goToDistrict(1, { quiet: true });
+    showBanner('🎸 LIVE AT THE NORTH POLE OPRY! Holiday Jam! 🎶', 4400);
+    window.HolidayAudio.playTreeSparkle();
+    spawnMusicalNotes(78, 52, 14);
+    spawnSparkleBurst(78, 55, 32);
+    for (const entry of charDomMap.values()) {
+      triggerCharacterAction(entry.char.id, 'dance');
+    }
+  }
+
   function triggerSnowballFight() {
-    showBanner('❄️ SNOWBALL FIGHT ON GINGERBREAD LANE! ❄️', 3800);
+    showBanner('❄️ SNOWBALL FIGHT ACROSS NORTH POLE NASHVILLE! ❄️', 3800);
     const all = [...charDomMap.values()];
     if (!all.length) {
       for (let i = 0; i < 6; i++) {
@@ -458,50 +642,18 @@
       return;
     }
     all.forEach((entry, idx) => {
-      setTimeout(() => triggerCharacterAction(entry.char.id, 'snowball'), idx * 240);
+      setTimeout(() => triggerCharacterAction(entry.char.id, 'snowball'), idx * 220);
     });
-  }
-
-  function triggerDanceParty() {
-    showBanner('💃 North Pole Dance Party! 🎶', 4200);
-    window.HolidayAudio.playTreeSparkle();
-    spawnSparkleBurst(50, 50, 36);
-    for (const entry of charDomMap.values()) {
-      triggerCharacterAction(entry.char.id, 'dance');
-    }
   }
 
   function triggerTreeSparkle() {
     window.HolidayAudio.playTreeSparkle();
     spawnSparkleBurst(78, 44, 34, ['#ffe291', '#ff6961', '#77dd77', '#80d8ff', '#fff7e8']);
-    showBanner('🎄 The Village Christmas Tree is twinkling! ✨', 2800);
-  }
-
-  function toggleScene() {
-    const next = appState?.activeScene === 'interior' ? 'village' : 'interior';
-    window.HolidayAudio.playDoorKnock();
-    spawnSparkleBurst(45, 60, 24);
-    fetch('/api/stage/event', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ event: 'settings', payload: { activeScene: next } }),
-    })
-      .then((r) => {
-        if (!r.ok && appState) {
-          appState.activeScene = next;
-          applyStageSettings();
-        }
-      })
-      .catch(() => {
-        if (appState) {
-          appState.activeScene = next;
-          applyStageSettings();
-        }
-      });
+    showBanner('🎄 The Gingerbread Lane Tree is twinkling! ✨', 2800);
   }
 
   // =========================================================================
-  // 4. Snowglobe Spotlight, Host Panel & Vintage Postcard Export
+  // 5. Giant Snowglobe Spotlight (Poses + 5s Living Movie + 360° 3D Toy!)
   // =========================================================================
   function openModal(id) {
     document.getElementById(id).classList.remove('is-hidden');
@@ -515,71 +667,188 @@
     }
   }
 
-  function openSpotlight(id) {
+  function openSpotlight(id, initialTab = 'poses') {
     const char = (appState?.characters || []).find((c) => c.id === id);
     if (!char) return;
     spotlightCharId = id;
-    document.getElementById('spotlight-name').textContent = char.name;
-    const outfit = window.PuppetRenderer.findById(catalog.outfits, char.outfitId);
-    document.getElementById('spotlight-tagline').textContent =
-      char.tagline || `Wearing ${outfit.name} • ${char.mediaType === 'video' ? 'Live Video' : 'Photo'}`;
-
-    const content = document.getElementById('snowglobe-content');
-    content.innerHTML = '';
-
-    if (char.mediaType === 'video' && char.displayMode !== 'ai') {
-      const vid = document.createElement('video');
-      vid.className = 'snowglobe-video';
-      vid.src = char.mediaUrl;
-      vid.autoplay = true;
-      vid.loop = true;
-      vid.controls = true;
-      vid.playsInline = true;
-      content.appendChild(vid);
-    } else {
-      const bigPuppet = window.PuppetRenderer.buildPuppetElement(char, catalog, {
-        showName: false,
-        size: 165,
-        interactive: false,
-      });
-      content.appendChild(bigPuppet);
-    }
-
-    const toggleModeBtn = document.getElementById('spot-toggle-mode');
-    if (char.aiFigurineUrl) {
-      toggleModeBtn.style.display = 'inline-flex';
-      toggleModeBtn.textContent = char.displayMode === 'ai' ? '🧸 Show Puppet' : '✨ Show AI Magic';
-    } else {
-      toggleModeBtn.style.display = 'none';
-    }
-
+    spotlightTab = initialTab;
+    renderSpotlightBody();
     openModal('modal-spotlight');
   }
 
+  function renderSpotlightBody() {
+    const char = (appState?.characters || []).find((c) => c.id === spotlightCharId);
+    if (!char) return;
+
+    document.querySelectorAll('.spot-tab').forEach((t) =>
+      t.classList.toggle('is-active', t.dataset.spotTab === spotlightTab)
+    );
+
+    const outfit = window.PuppetRenderer.findById(catalog.outfits, char.outfitId);
+    document.getElementById('spotlight-name').textContent = char.name;
+    document.getElementById('spotlight-tagline').textContent =
+      char.tagline || `${outfit.emoji} ${outfit.name} • ${appState.partyTitle}`;
+
+    const orb = document.getElementById('snowglobe-orb');
+    const content = document.getElementById('snowglobe-content');
+    const poseStrip = document.getElementById('pose-strip');
+    content.innerHTML = '';
+    poseStrip.innerHTML = '';
+    orb.classList.toggle('is-video-mode', spotlightTab === 'video');
+
+    if (spotlightTab === 'poses') {
+      const hero = document.createElement('img');
+      hero.src = window.PuppetRenderer.getPoseUrl(char, 'idle');
+      hero.alt = char.name;
+      hero.style.maxHeight = '84%';
+      hero.style.maxWidth = '84%';
+      hero.style.objectFit = 'contain';
+      hero.style.filter = 'drop-shadow(0 8px 14px rgba(0,0,0,0.45))';
+      content.appendChild(hero);
+
+      // Show 4-pose thumbnail strip if animated sprite sheet is ready!
+      const poses = [
+        ['idle', 'Smile'],
+        ['wave', 'Wave'],
+        ['dance', 'Jam'],
+        ['snowball', 'Snowball'],
+      ];
+      if (char.frames && Object.keys(char.frames).length > 1) {
+        poses.forEach(([key, label], idx) => {
+          if (!char.frames[key]) return;
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `pose-thumb${idx === 0 ? ' is-active' : ''}`;
+          b.title = label;
+          b.innerHTML = `<img src="${char.frames[key]}" alt="${label}" />`;
+          b.onclick = () => {
+            hero.src = char.frames[key];
+            poseStrip.querySelectorAll('.pose-thumb').forEach((x) => x.classList.toggle('is-active', x === b));
+          };
+          poseStrip.appendChild(b);
+        });
+      }
+      return;
+    }
+
+    if (spotlightTab === 'video') {
+      const vidUrl = char.livingVideoUrl || char.guestVideoUrl;
+      if (vidUrl) {
+        const vid = document.createElement('video');
+        vid.className = 'snowglobe-video';
+        vid.src = vidUrl;
+        vid.autoplay = true;
+        vid.loop = true;
+        vid.controls = true;
+        vid.playsInline = true;
+        content.appendChild(vid);
+      } else {
+        const box = document.createElement('div');
+        box.style.padding = '20px';
+        box.style.color = '#fff7e8';
+        const isGen = char.livingVideoStatus === 'generating';
+        box.innerHTML = `
+          <p style="margin:0 0 12px;font-weight:700;font-size:15px">
+            ${isGen ? '🎬 Animating your 5-second stop-motion mini-movie with sound...' : 'Turn this character into a 5-second stop-motion movie with sound!'}
+          </p>
+        `;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn-festive btn-brass';
+        btn.disabled = isGen;
+        btn.textContent = isGen ? '✨ Generating (~10s)...' : '🎬 Bring Character to Life!';
+        btn.onclick = async () => {
+          btn.disabled = true;
+          btn.textContent = '✨ Generating (~10s)...';
+          await fetch(`/api/characters/${encodeURIComponent(char.id)}/living-video?village=${encodeURIComponent(villageSlug)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ village: villageSlug }),
+          }).catch(() => {});
+        };
+        box.appendChild(btn);
+        content.appendChild(box);
+      }
+      return;
+    }
+
+    if (spotlightTab === '3d') {
+      if (char.model3dUrl) {
+        const mv = document.createElement('model-viewer');
+        mv.className = 'snowglobe-3d';
+        mv.setAttribute('src', char.model3dUrl);
+        mv.setAttribute('alt', `${char.name} 3D claymation figurine`);
+        mv.setAttribute('camera-controls', '');
+        mv.setAttribute('auto-rotate', '');
+        mv.setAttribute('rotation-per-second', '32deg');
+        mv.setAttribute('shadow-intensity', '1');
+        mv.setAttribute('exposure', '1.1');
+        content.appendChild(mv);
+      } else {
+        const box = document.createElement('div');
+        box.style.padding = '20px';
+        box.style.color = '#fff7e8';
+        const isGen = char.model3dStatus === 'generating';
+        box.innerHTML = `
+          <p style="margin:0 0 12px;font-weight:700;font-size:15px">
+            ${isGen ? '🧊 Sculpting your 360° 3D clay figurine (~30s)...' : 'Sculpt a 360° spin-around 3D clay toy of this character!'}
+          </p>
+        `;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn-festive btn-brass';
+        btn.disabled = isGen;
+        btn.textContent = isGen ? '✨ Sculpting 3D Toy...' : '🧊 Sculpt 3D Spin-Me Toy!';
+        btn.onclick = async () => {
+          btn.disabled = true;
+          btn.textContent = '✨ Sculpting 3D Toy...';
+          await fetch(`/api/characters/${encodeURIComponent(char.id)}/model-3d?village=${encodeURIComponent(villageSlug)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ village: villageSlug }),
+          }).catch(() => {});
+        };
+        box.appendChild(btn);
+        content.appendChild(box);
+      }
+    }
+  }
+
+  // =========================================================================
+  // 6. Host Controls, Postcard Export & Shareable Family Villages
+  // =========================================================================
   function updateAiStatusUi() {
     const chip = document.getElementById('ai-status-chip');
-    if (aiStatus?.enabled) {
+    if (aiStatus?.ready) {
       chip.classList.remove('is-off');
-      chip.textContent = `✨ AI Makeover Active (${aiStatus.provider === 'gemini' ? 'Gemini' : 'OpenAI'})`;
+      chip.textContent = `✨ Active: ${aiStatus.modelName} (Video + 3D ready!)`;
     } else {
       chip.classList.add('is-off');
-      chip.textContent = 'AI Makeover not connected yet (Instant Puppets active!)';
+      chip.textContent = 'Connect FAL_KEY to enable Nano Banana 3 & 3D/Video';
     }
+  }
+
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
   }
 
   function renderHostGuestList() {
     const list = document.getElementById('host-guest-list');
     const chars = appState?.characters || [];
     if (!chars.length) {
-      list.innerHTML = '<div style="font-size:13px; color:var(--ink-soft)">No kids have joined yet.</div>';
+      list.innerHTML = '<div style="font-size:13px; color:var(--ink-soft)">No characters created yet.</div>';
       return;
     }
     list.innerHTML = '';
     for (const c of chars) {
       const row = document.createElement('div');
       row.className = 'guest-row';
+      const tags = [];
+      if (c.sheetStatus === 'ready') tags.push('4-pose');
+      if (c.livingVideoUrl) tags.push('🎬');
+      if (c.model3dUrl) tags.push('🧊');
       const label = document.createElement('span');
-      label.innerHTML = `<strong>${escapeHtml(c.name)}</strong> <small style="color:var(--ink-soft)">(${c.mediaType}${c.aiFigurineUrl ? ' + ✨AI' : ''})</small>`;
+      label.innerHTML = `<strong>${escapeHtml(c.name)}</strong> <small style="color:var(--ink-soft)">${tags.join(' ')}</small>`;
       const actions = document.createElement('div');
       actions.style.display = 'flex';
       actions.style.gap = '6px';
@@ -589,10 +858,9 @@
       spotBtn.style.padding = '4px 10px';
       spotBtn.style.fontSize = '12px';
       spotBtn.textContent = '🔮';
-      spotBtn.title = 'Spotlight';
       spotBtn.onclick = () => {
         closeModal('modal-host');
-        openSpotlight(c.id);
+        openSpotlight(c.id, 'poses');
       };
 
       const delBtn = document.createElement('button');
@@ -601,7 +869,7 @@
       delBtn.style.fontSize = '12px';
       delBtn.textContent = 'Remove';
       delBtn.onclick = () => {
-        fetch(`/api/characters/${encodeURIComponent(c.id)}`, { method: 'DELETE' }).catch(() => {});
+        fetch(`/api/characters/${encodeURIComponent(c.id)}?village=${encodeURIComponent(villageSlug)}`, { method: 'DELETE' });
       };
 
       actions.append(spotBtn, delBtn);
@@ -610,11 +878,6 @@
     }
   }
 
-  function escapeHtml(str) {
-    return String(str).replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
-  }
-
-  // Export crisp 1920x1080 vintage holiday postcard PNG!
   function loadImage(src) {
     return new Promise((resolve) => {
       if (!src) return resolve(null);
@@ -632,113 +895,52 @@
     c.width = 1920;
     c.height = 1080;
     const g = c.getContext('2d');
-
-    // Cream postcard outer border
     g.fillStyle = '#fff7e8';
     g.fillRect(0, 0, 1920, 1080);
 
     const pad = 28;
     const sw = 1920 - pad * 2;
     const sh = 1080 - pad * 2;
-
-    const bgSrc = appState?.activeScene === 'interior' ? '/assets/scenes/interior.jpg' : '/assets/scenes/village.jpg';
+    const scenePaths = ['/assets/scenes/village.jpg', '/assets/scenes/nashville.jpg', '/assets/scenes/ranch.jpg'];
+    const bgSrc = isInterior ? '/assets/scenes/interior.jpg' : scenePaths[activeDistrict];
     const bg = await loadImage(bgSrc);
     if (bg) g.drawImage(bg, pad, pad, sw, sh);
 
-    // Draw Frosty buddy in village mode
-    if (appState?.activeScene !== 'interior') {
+    if (!isInterior && activeDistrict === 0) {
       const frosty = await loadImage('/assets/props/npc-frosty.png');
       if (frosty) {
-        const fw = sw * 0.095;
+        const fw = sw * 0.092;
         const fh = (frosty.height / frosty.width) * fw;
-        g.drawImage(frosty, pad + sw * 0.885 - fw / 2, pad + sh * 0.76 - fh * 0.78, fw, fh);
+        g.drawImage(frosty, pad + sw * 0.89 - fw / 2, pad + sh * 0.76 - fh * 0.78, fw, fh);
       }
     }
 
-    // Draw characters sorted by y-depth
-    const sorted = [...(appState?.characters || [])].sort((a, b) => a.y - b.y);
-    for (const ch of sorted) {
-      let cx = ch.x;
-      let cy = ch.y;
-      if (appState?.activeScene === 'interior') {
-        cx = 14 + (ch.x / 100) * 72;
-        cy = cx > 34 && cx < 66
-          ? 83 + (((ch.y - 60) / 35) * 6)
-          : 77 + (((ch.y - 60) / 35) * 10);
-      }
-      const px = pad + (cx / 100) * sw;
-      const py = pad + (cy / 100) * sh;
-      const depthFactor = 0.72 + ((Math.max(60, Math.min(94, cy)) - 60) / 34) * 0.42;
-      const boxW = Math.round(220 * depthFactor * (ch.scale || 1));
-      const boxH = Math.round(boxW * 1.35);
+    const visibleChars = [...(appState?.characters || [])]
+      .filter((ch) => isInterior || districtIndexForX(ch.x) === activeDistrict)
+      .sort((a, b) => a.y - b.y);
 
-      // Soft ground shadow
+    for (const ch of visibleChars) {
+      const vx = isInterior ? 14 + (((ch.x % 100) + 100) % 100 / 100) * 72 : ch.x - activeDistrict * 100;
+      const vy = isInterior ? (vx > 34 && vx < 66 ? 83 + (((ch.y - 60) / 35) * 6) : 77 + (((ch.y - 60) / 35) * 10)) : ch.y;
+      const px = pad + (vx / 100) * sw;
+      const py = pad + (vy / 100) * sh;
+      const depthFactor = 0.72 + ((Math.max(60, Math.min(94, vy)) - 60) / 34) * 0.42;
+      const boxW = Math.round(235 * depthFactor * (ch.scale || 1));
+      const boxH = Math.round(boxW * 1.28);
+
       g.fillStyle = 'rgba(16, 26, 44, 0.35)';
       g.beginPath();
       g.ellipse(px, py, boxW * 0.32, 11, 0, 0, Math.PI * 2);
       g.fill();
 
-      if (ch.displayMode === 'ai' && ch.aiFigurineUrl) {
-        const aiImg = await loadImage(ch.aiFigurineUrl);
-        if (aiImg) {
-          const scale = Math.min(boxW / aiImg.width, boxH / aiImg.height);
-          const dw = aiImg.width * scale;
-          const dh = aiImg.height * scale;
-          g.drawImage(aiImg, px - dw / 2, py - dh, dw, dh);
-        }
-      } else {
-        const outfit = window.PuppetRenderer.findById(catalog.outfits, ch.outfitId);
-        const hat = window.PuppetRenderer.findById(catalog.hats, ch.hatId);
-        const bodyImg = await loadImage(outfit.image);
-        const bodyH = boxH * 0.68;
-        if (bodyImg) {
-          const bScale = Math.min((boxW * 0.82) / bodyImg.width, bodyH / bodyImg.height);
-          const bw = bodyImg.width * bScale;
-          const bh = bodyImg.height * bScale;
-          g.drawImage(bodyImg, px - bw / 2, py - bh, bw, bh);
-        }
-
-        const faceImg = await loadImage(ch.posterUrl || ch.mediaUrl);
-        const headW = boxW * (outfit.headScale || 0.46);
-        const headH = headW * 1.08;
-        const headCenterX = px + (((outfit.neckX ?? 50) - 50) / 100) * boxW;
-        const collarBottom = py - bodyH * (1 - (outfit.neckY ?? 8) / 100);
-        const headTopY = collarBottom + headW * 0.14 - headH;
-
-        if (faceImg) {
-          g.save();
-          g.beginPath();
-          g.ellipse(headCenterX, headTopY + headH / 2, headW / 2, headH / 2, 0, 0, Math.PI * 2);
-          g.clip();
-          const crop = ch.crop || { x: 0, y: 0, zoom: 1 };
-          const fScale = Math.max(headW / faceImg.width, headH / faceImg.height) * (crop.zoom || 1);
-          const fw = faceImg.width * fScale;
-          const fh = faceImg.height * fScale;
-          const ox = ((crop.x || 0) / 100) * headW;
-          const oy = ((crop.y || 0) / 100) * headH;
-          g.drawImage(faceImg, headCenterX - fw / 2 + ox, headTopY + headH / 2 - fh / 2 + oy, fw, fh);
-          g.restore();
-
-          g.strokeStyle = '#f7e4be';
-          g.lineWidth = 4;
-          g.beginPath();
-          g.ellipse(headCenterX, headTopY + headH / 2, headW / 2, headH / 2, 0, 0, Math.PI * 2);
-          g.stroke();
-        }
-
-        if (hat && hat.image) {
-          const hatImg = await loadImage(hat.image);
-          if (hatImg) {
-            const hw = headW * (hat.scale || 1.15);
-            const hh = (hatImg.height / hatImg.width) * hw;
-            const hx = headCenterX + ((hat.leftOffset || 0) / 100) * headW - hw / 2;
-            const hy = headTopY + ((hat.topOffset ?? -46) / 100) * headH;
-            g.drawImage(hatImg, hx, hy, hw, hh);
-          }
-        }
+      const img = await loadImage(window.PuppetRenderer.getPoseUrl(ch, 'idle'));
+      if (img) {
+        const s = Math.min(boxW / img.width, boxH / img.height);
+        const dw = img.width * s;
+        const dh = img.height * s;
+        g.drawImage(img, px - dw / 2, py - dh, dw, dh);
       }
 
-      // Nameplate pill
       g.font = '700 22px Fredoka, sans-serif';
       const tw = g.measureText(ch.name).width;
       const pillW = tw + 26;
@@ -755,7 +957,6 @@
       g.fillText(ch.name, px, py + 19);
     }
 
-    // Gentle snow dots & postcard brass banner
     for (let i = 0; i < 140; i++) {
       g.fillStyle = `rgba(255,252,244,${0.35 + Math.random() * 0.5})`;
       g.beginPath();
@@ -763,48 +964,44 @@
       g.fill();
     }
 
-    // Vintage brass frame & footer stamp
     g.strokeStyle = '#a8751d';
     g.lineWidth = 6;
     g.strokeRect(pad, pad, sw, sh);
 
     g.fillStyle = 'rgba(255, 247, 232, 0.94)';
     g.beginPath();
-    g.roundRect(pad + 30, pad + 26, 480, 74, 18);
+    g.roundRect(pad + 30, pad + 26, 560, 74, 18);
     g.fill();
     g.strokeStyle = '#a8751d';
     g.lineWidth = 3;
     g.stroke();
 
     g.fillStyle = '#871c19';
-    g.font = '900 34px Fraunces, Georgia, serif';
+    g.font = '900 32px Fraunces, Georgia, serif';
     g.textAlign = 'left';
     g.textBaseline = 'middle';
-    g.fillText(`🎄 ${appState?.partyTitle || 'Gingerbread Lane'}`, pad + 52, pad + 64);
+    g.fillText(`🎄 ${appState?.partyTitle || 'Langtry & Friends'}`, pad + 52, pad + 64);
 
     const a = document.createElement('a');
     a.href = c.toDataURL('image/png');
-    a.download = `gingerbread-lane-postcard-${Date.now()}.png`;
+    a.download = `${villageSlug}-holiday-postcard-${Date.now()}.png`;
     a.click();
     window.HolidayAudio.playArrival();
     showBanner('📸 Holiday Postcard downloaded!', 3000);
   }
 
   // =========================================================================
-  // 5. WebSocket Live Sync & Wiring
+  // 7. WebSockets & UI Wiring
   // =========================================================================
   function connectWs() {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    ws = new WebSocket(`${proto}//${location.host}/ws`);
+    ws = new WebSocket(`${proto}//${location.host}/ws?village=${encodeURIComponent(villageSlug)}`);
     ws.onmessage = (evt) => {
       try {
-        const msg = JSON.parse(evt.data);
-        handleServerMessage(msg);
+        handleServerMessage(JSON.parse(evt.data));
       } catch (_) {}
     };
-    ws.onclose = () => {
-      setTimeout(connectWs, 2500);
-    };
+    ws.onclose = () => setTimeout(connectWs, 2500);
   }
 
   function handleServerMessage(msg) {
@@ -813,7 +1010,6 @@
       aiStatus = msg.ai || aiStatus;
       applyStageSettings();
       updateAiStatusUi();
-      // Reconcile DOM
       const validIds = new Set(appState.characters.map((c) => c.id));
       for (const id of [...charDomMap.keys()]) {
         if (!validIds.has(id)) removeCharacterDom(id);
@@ -835,7 +1031,16 @@
       const idx = appState.characters.findIndex((c) => c.id === msg.character.id);
       if (idx >= 0) appState.characters[idx] = msg.character;
       else appState.characters.push(msg.character);
-      renderCharacter(msg.character, { celebrate: Boolean(msg.celebrate) });
+      const celebrateText = msg.outfitChanged
+        ? `👕 ${msg.character.name} changed into a fresh holiday look!`
+        : msg.videoReady
+          ? `🎬 ${msg.character.name}'s Living Stop-Motion Movie is ready!`
+          : msg.model3dReady
+            ? `🧊 ${msg.character.name}'s 3D Clay Figurine is ready to spin!`
+            : msg.sheetReady
+              ? `✨ ${msg.character.name} unlocked 4-pose Stop-Motion Animations!`
+              : null;
+      renderCharacter(msg.character, { celebrateText });
       updateGuestCounters();
       return;
     }
@@ -858,18 +1063,26 @@
       return;
     }
 
-    if (msg.type === 'ai:status') {
-      aiStatus = msg.ai;
-      updateAiStatusUi();
-      return;
-    }
-
     if (msg.type === 'stage:event') {
       if (msg.event === 'sleigh') triggerSantaFlyby();
       if (msg.event === 'snowball-fight') triggerSnowballFight();
-      if (msg.event === 'dance-party') triggerDanceParty();
+      if (msg.event === 'dance-party' || msg.event === 'opry-jam') triggerOpryJam();
       if (msg.event === 'tree-sparkle') triggerTreeSparkle();
     }
+  }
+
+  function fireStageEvent(event, fallbackFn, payload = {}) {
+    fetch(`/api/stage/event?village=${encodeURIComponent(villageSlug)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ village: villageSlug, event, payload }),
+    })
+      .then((r) => {
+        if (!r.ok && fallbackFn) fallbackFn();
+      })
+      .catch(() => {
+        if (fallbackFn) fallbackFn();
+      });
   }
 
   function wireUi() {
@@ -882,47 +1095,69 @@
       });
     });
 
-    document.getElementById('qr-badge').addEventListener('click', () => openModal('modal-qr'));
-    document.getElementById('btn-show-big-qr').addEventListener('click', () => openModal('modal-qr'));
+    // District signpost pills & arrows
+    document.querySelectorAll('.district-pill').forEach((pill) => {
+      pill.addEventListener('click', () => {
+        setAutoCruise(false);
+        const target = pill.dataset.district;
+        goToDistrict(target);
+      });
+    });
 
-    document.getElementById('hotspot-door').addEventListener('click', toggleScene);
-    document.getElementById('hotspot-exit').addEventListener('click', toggleScene);
-    btnSceneToggle.addEventListener('click', toggleScene);
+    btnPanLeft.addEventListener('click', () => {
+      setAutoCruise(false);
+      if (activeDistrict > 0) goToDistrict(activeDistrict - 1);
+    });
+    btnPanRight.addEventListener('click', () => {
+      setAutoCruise(false);
+      if (activeDistrict < 2) goToDistrict(activeDistrict + 1);
+    });
 
-    const fireStageEvent = (event, fallbackFn) => {
-      fetch('/api/stage/event', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ event }),
-      })
-        .then((r) => {
-          if (!r.ok && fallbackFn) fallbackFn();
-        })
-        .catch(() => {
-          if (fallbackFn) fallbackFn();
-        });
-    };
+    btnCruise.addEventListener('click', () => setAutoCruise(!autoCruise));
 
+    // Hotspots across all 3 Nashville districts!
+    document.getElementById('hotspot-door').addEventListener('click', () => {
+      window.HolidayAudio.playDoorKnock();
+      goToDistrict('interior');
+    });
+    document.getElementById('hotspot-exit').addEventListener('click', () => {
+      window.HolidayAudio.playDoorKnock();
+      goToDistrict(0);
+    });
     document.getElementById('hotspot-tree').addEventListener('click', () => {
       fireStageEvent('tree-sparkle', triggerTreeSparkle);
     });
-
     document.getElementById('hotspot-pond').addEventListener('click', () => {
       window.HolidayAudio.playGiggleChime();
       spawnSparkleBurst(74, 78, 22, ['#cceeff', '#ffffff', '#ffe291']);
       for (const entry of charDomMap.values()) {
-        if (entry.char.zone === 'pond' || entry.char.x > 55) {
-          triggerCharacterAction(entry.char.id, 'spin');
-        }
+        if (districtIndexForX(entry.char.x) === 0 && entry.char.x > 55) triggerCharacterAction(entry.char.id, 'spin');
       }
-      showBanner('⛸️ Spinning on the Frozen Skating Pond! ✨', 2400);
+      showBanner('⛸️ Twirling on the Skating Pond!', 2400);
+    });
+    document.getElementById('hotspot-marquee').addEventListener('click', () => {
+      window.HolidayAudio.playArrival();
+      spawnSparkleBurst(49, 48, 28);
+      showBanner(`🎸 Welcome to ${appState?.partyTitle || 'Langtry & Friends'} at the North Pole Opry! ✨`, 3400);
+    });
+    document.getElementById('hotspot-opry').addEventListener('click', () => {
+      fireStageEvent('opry-jam', triggerOpryJam);
+    });
+    document.getElementById('hotspot-sled').addEventListener('click', () => {
+      window.HolidayAudio.playSleighBells(0, 1.0);
+      spawnSparkleBurst(22, 68, 26, ['#ffffff', '#cceeff', '#ffe291']);
+      showBanner('🛷 Wheeeee! Sledding down Starlight Hill! ❄️', 2800);
+    });
+    document.getElementById('hotspot-barn').addEventListener('click', () => {
+      window.HolidayAudio.playSleighBells(0, 1.4);
+      spawnSparkleBurst(69, 45, 24);
+      showBanner('🦌 The Reindeer Barn bells are jingling! 🔔', 2800);
     });
 
     const frostyLines = [
-      'Happy Birthday! 🎩❄️',
+      'Happy Birthday, y’all! 🎩❄️',
       'Thumpety thump thump! ⛄',
-      'Come skate with me! ⛸️',
-      'Look at that Gingerbread House! 🏠',
+      'Catch me at the North Pole Opry! 🎸',
       'Who wants a snowball fight?! ❄️',
     ];
     let frostyIdx = 0;
@@ -931,28 +1166,20 @@
       void frostyNpcEl.offsetWidth;
       frostyNpcEl.classList.add('is-hopping');
       window.HolidayAudio.playGiggleChime();
-      spawnSparkleBurst(88, 72, 20);
+      spawnSparkleBurst(89, 72, 20);
       showSpeechBubble(frostyNpcEl, frostyLines[frostyIdx++ % frostyLines.length], 3200);
     });
 
-    document.getElementById('btn-santa').addEventListener('click', () => {
-      fireStageEvent('sleigh', triggerSantaFlyby);
-    });
-
-    document.getElementById('btn-snowball').addEventListener('click', () => {
-      fireStageEvent('snowball-fight', triggerSnowballFight);
-    });
-
-    document.getElementById('btn-dance').addEventListener('click', () => {
-      fireStageEvent('dance-party', triggerDanceParty);
-    });
-
+    document.getElementById('qr-badge').addEventListener('click', () => openModal('modal-qr'));
+    document.getElementById('btn-show-big-qr').addEventListener('click', () => openModal('modal-qr'));
+    document.getElementById('btn-santa').addEventListener('click', () => fireStageEvent('sleigh', triggerSantaFlyby));
+    document.getElementById('btn-opry-jam').addEventListener('click', () => fireStageEvent('opry-jam', triggerOpryJam));
+    document.getElementById('btn-snowball').addEventListener('click', () => fireStageEvent('snowball-fight', triggerSnowballFight));
     btnMusic.addEventListener('click', () => {
       const playing = window.HolidayAudio.toggleMusic();
       btnMusic.classList.toggle('is-active', playing);
-      btnMusic.textContent = playing ? '🔊 Music On' : '🎵 Music Box';
+      btnMusic.textContent = playing ? '🔊 Music On' : '🎵 Music';
     });
-
     document.getElementById('btn-postcard').addEventListener('click', capturePostcard);
     document.getElementById('btn-host').addEventListener('click', () => {
       renderHostGuestList();
@@ -960,74 +1187,51 @@
       openModal('modal-host');
     });
 
-    // Spotlight actions
-    document.getElementById('spot-dance').addEventListener('click', () => {
-      if (!spotlightCharId) return;
-      const id = spotlightCharId;
-      closeModal('modal-spotlight');
-      fetch(`/api/characters/${encodeURIComponent(id)}/action`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'dance' }),
+    // Spotlight tabs & buttons
+    document.querySelectorAll('.spot-tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        spotlightTab = tab.dataset.spotTab;
+        renderSpotlightBody();
       });
     });
 
-    document.getElementById('spot-snowball').addEventListener('click', () => {
-      if (!spotlightCharId) return;
-      const id = spotlightCharId;
-      closeModal('modal-spotlight');
-      fetch(`/api/characters/${encodeURIComponent(id)}/action`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'snowball' }),
-      });
-    });
-
-    document.getElementById('spot-toggle-mode').addEventListener('click', () => {
-      if (!spotlightCharId) return;
-      const ch = appState.characters.find((c) => c.id === spotlightCharId);
-      if (!ch || !ch.aiFigurineUrl) return;
-      const next = ch.displayMode === 'ai' ? 'puppet' : 'ai';
-      fetch(`/api/characters/${encodeURIComponent(ch.id)}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ displayMode: next }),
-      });
-    });
-
-    document.getElementById('spot-remove').addEventListener('click', () => {
-      if (!spotlightCharId) return;
-      const id = spotlightCharId;
-      fetch(`/api/characters/${encodeURIComponent(id)}`, { method: 'DELETE' });
-      closeModal('modal-spotlight');
-    });
-
-    // Host Settings handlers
-    document.getElementById('btn-save-title').addEventListener('click', () => {
-      const partyTitle = document.getElementById('input-party-title').value.trim() || 'Gingerbread Lane';
-      fetch('/api/stage/event', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ event: 'settings', payload: { partyTitle } }),
-      });
-    });
-
-    for (const lvl of ['gentle', 'cozy', 'blizzard']) {
-      document.getElementById(`btn-snow-${lvl}`).addEventListener('click', () => {
-        fetch('/api/stage/event', {
+    for (const [btnId, act] of [
+      ['spot-wave', 'wave'],
+      ['spot-dance', 'dance'],
+      ['spot-snowball', 'snowball'],
+    ]) {
+      document.getElementById(btnId).addEventListener('click', () => {
+        if (!spotlightCharId) return;
+        const id = spotlightCharId;
+        closeModal('modal-spotlight');
+        fetch(`/api/characters/${encodeURIComponent(id)}/action?village=${encodeURIComponent(villageSlug)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ event: 'settings', payload: { snowLevel: lvl } }),
+          body: JSON.stringify({ village: villageSlug, action: act }),
         });
       });
     }
 
-    document.getElementById('btn-grain-toggle').addEventListener('click', () => {
-      fetch('/api/stage/event', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ event: 'settings', payload: { vintageGrain: !appState.vintageGrain } }),
+    document.getElementById('spot-remove').addEventListener('click', () => {
+      if (!spotlightCharId) return;
+      fetch(`/api/characters/${encodeURIComponent(spotlightCharId)}?village=${encodeURIComponent(villageSlug)}`, { method: 'DELETE' });
+      closeModal('modal-spotlight');
+    });
+
+    // Host Settings & Shareable Family Village Creator
+    document.getElementById('btn-save-title').addEventListener('click', () => {
+      const partyTitle = document.getElementById('input-party-title').value.trim() || 'Langtry & Friends';
+      fireStageEvent('settings', null, { partyTitle });
+    });
+
+    for (const lvl of ['gentle', 'cozy', 'blizzard']) {
+      document.getElementById(`btn-snow-${lvl}`).addEventListener('click', () => {
+        fireStageEvent('settings', null, { snowLevel: lvl });
       });
+    }
+
+    document.getElementById('btn-grain-toggle').addEventListener('click', () => {
+      fireStageEvent('settings', null, { vintageGrain: !appState.vintageGrain });
     });
 
     document.getElementById('btn-save-ai-key').addEventListener('click', async () => {
@@ -1044,15 +1248,28 @@
         aiStatus = data.ai;
         document.getElementById('input-ai-key').value = '';
         updateAiStatusUi();
-        showBanner('✨ AI Claymation Makeover is now LIVE for all phones! ✨', 3600);
+        showBanner('✨ AI Character Forge updated!', 3000);
+      }
+    });
+
+    document.getElementById('btn-create-village').addEventListener('click', async () => {
+      const name = document.getElementById('input-new-village').value.trim();
+      if (!name) return;
+      const res = await fetch('/api/villages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+      });
+      const data = await res.json();
+      if (data.tvUrl) {
+        document.getElementById('new-village-result').innerHTML =
+          `Created! Open <a href="${data.tvUrl}" style="color:var(--holly-red-dark)">${data.tvUrl}</a>`;
       }
     });
 
     window.addEventListener('resize', () => {
       resizeCanvas();
-      for (const entry of charDomMap.values()) {
-        renderCharacter(entry.char);
-      }
+      for (const entry of charDomMap.values()) renderCharacter(entry.char);
     });
   }
 
@@ -1061,7 +1278,7 @@
     wireUi();
     requestAnimationFrame(tickFx);
 
-    const res = await fetch('/api/state');
+    const res = await fetch(`/api/state?village=${encodeURIComponent(villageSlug)}`);
     const data = await res.json();
     appState = data.state;
     catalog = data.catalog;
@@ -1073,14 +1290,13 @@
     updateAiStatusUi();
     for (const ch of appState.characters) renderCharacter(ch);
     updateGuestCounters();
-
     connectWs();
 
-    // Charming surprise Santa flyby every 3.5 minutes automatically during the party!
+    // Surprise Santa flyby every 3.5 minutes
     setInterval(() => {
-      if (appState?.activeScene === 'village') triggerSantaFlyby();
+      if (!isInterior) triggerSantaFlyby();
     }, 210000);
   }
 
-  init().catch((err) => console.error('Stage init failed:', err));
+  init().catch((err) => console.error('World init failed:', err));
 })();

@@ -3,50 +3,79 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Gingerbread Lane — Interactive Holiday Village</title>
+    <title>Langtry &amp; Friends — North Pole Nashville Holiday World</title>
     <meta
       name="description"
-      content="An interactive 1960s Rankin/Bass & Frosty Christmas village where kids join the gingerbread house scene live from any phone."
+      content="An interactive 1960s Rankin/Bass & Frosty Nashville Christmas world where family and friends become real animated stop-motion holiday characters."
     />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>" />
-    <link rel="stylesheet" href="/css/theme.css" />
-    <link rel="stylesheet" href="/css/stage.css" />
+    <link rel="stylesheet" href="/css/theme.css?v=2" />
+    <link rel="stylesheet" href="/css/stage.css?v=3" />
+    <script type="module" src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"></script>
   </head>
   <body class="stage-page">
-    <main id="stage-viewport" class="stage-viewport" aria-label="Interactive Christmas Village">
-      <!-- Dual Scenic Backdrops -->
-      <div class="scene-layer scene-village" id="scene-village"></div>
-      <div class="scene-layer scene-interior" id="scene-interior"></div>
+    <main id="stage-viewport" class="stage-viewport" aria-label="Langtry & Friends Holiday World">
+      <!-- 3-District Expandable Panoramic Nashville Christmas World -->
+      <div class="panorama-camera" id="panorama-camera">
+        <div class="panorama-track" id="panorama-track">
+          <!-- DISTRICT 0: GINGERBREAD LANE -->
+          <section class="district-panel district-gingerbread" aria-label="Gingerbread Lane">
+            <div class="glow-spot glow-windows"></div>
+            <div class="glow-spot glow-tree"></div>
+            <div class="chimney-smoke" aria-hidden="true">
+              <span class="smoke-puff"></span>
+              <span class="smoke-puff"></span>
+              <span class="smoke-puff"></span>
+            </div>
+            <button id="hotspot-door" class="hotspot" type="button" aria-label="Knock on Gingerbread House door">
+              <span class="hotspot-tip">🚪 Knock &amp; Step Inside!</span>
+            </button>
+            <button id="hotspot-tree" class="hotspot" type="button" aria-label="Twinkle Christmas tree">
+              <span class="hotspot-tip">🎄 Twinkle the Tree!</span>
+            </button>
+            <button id="hotspot-pond" class="hotspot" type="button" aria-label="Twirl on skating pond">
+              <span class="hotspot-tip">⛸️ Skating Pond Twirl!</span>
+            </button>
+            <div id="frosty-npc" class="frosty-npc" role="button" tabindex="0" title="Click Frosty!">
+              <img src="/assets/props/npc-frosty.png" alt="Frosty the Snowman village buddy" draggable="false" />
+            </div>
+          </section>
 
-      <!-- Ambient Lighting & Chimney Smoke -->
-      <div class="ambient-glow">
-        <div class="glow-spot glow-windows"></div>
-        <div class="glow-spot glow-tree"></div>
+          <!-- DISTRICT 1: HONKY-TONK HOLIDAY SQUARE (NORTH POLE OPRY!) -->
+          <section class="district-panel district-nashville" aria-label="Honky-Tonk Holiday Square">
+            <div class="glow-spot glow-marquee"></div>
+            <div class="glow-spot glow-opry-stage"></div>
+            <button id="hotspot-marquee" class="hotspot" type="button" aria-label="Light up the North Pole Opry marquee">
+              <span class="hotspot-tip">✨ Welcome to North Pole Opry!</span>
+            </button>
+            <button id="hotspot-opry" class="hotspot" type="button" aria-label="Start Nashville Opry Jam">
+              <span class="hotspot-tip">🎸 Start Nashville Opry Jam!</span>
+            </button>
+          </section>
+
+          <!-- DISTRICT 2: STARLIGHT REINDEER BARN & SLEDDING HILL -->
+          <section class="district-panel district-ranch" aria-label="Starlight Reindeer Barn">
+            <div class="glow-spot glow-barn-star"></div>
+            <button id="hotspot-sled" class="hotspot" type="button" aria-label="Sled down the hill">
+              <span class="hotspot-tip">🛷 Snow Sledding Whoosh!</span>
+            </button>
+            <button id="hotspot-barn" class="hotspot" type="button" aria-label="Ring the Reindeer Barn bells">
+              <span class="hotspot-tip">🦌 Ring the Reindeer Bells!</span>
+            </button>
+          </section>
+
+          <!-- Characters roaming across all 300% of the panoramic world -->
+          <div id="characters-layer-panorama" class="characters-layer-panorama"></div>
+        </div>
+      </div>
+
+      <!-- COZY INDOOR GINGERBREAD HEARTH -->
+      <div class="scene-interior-wrap" id="scene-interior-wrap">
         <div class="glow-spot glow-hearth"></div>
-      </div>
-      <div class="chimney-smoke" aria-hidden="true">
-        <span class="smoke-puff"></span>
-        <span class="smoke-puff"></span>
-        <span class="smoke-puff"></span>
-      </div>
-
-      <!-- Interactive Village Hotspots -->
-      <button id="hotspot-door" class="hotspot village-only" type="button" aria-label="Knock on Gingerbread House door">
-        <span class="hotspot-tip">🚪 Knock &amp; Peek Inside!</span>
-      </button>
-      <button id="hotspot-tree" class="hotspot village-only" type="button" aria-label="Shake Christmas tree">
-        <span class="hotspot-tip">🎄 Twinkle the Tree!</span>
-      </button>
-      <button id="hotspot-pond" class="hotspot village-only" type="button" aria-label="Twirl on skating pond">
-        <span class="hotspot-tip">⛸️ Skating Pond Twirl!</span>
-      </button>
-      <button id="hotspot-exit" class="hotspot" type="button" aria-label="Step back outside into the snow">
-        <span class="hotspot-tip">❄️ Step Back Outside!</span>
-      </button>
-
-      <!-- Frosty Village Snowman Buddy -->
-      <div id="frosty-npc" class="frosty-npc village-only" role="button" tabindex="0" title="Click Frosty!">
-        <img src="/assets/props/npc-frosty.png" alt="Frosty the Snowman village buddy" draggable="false" />
+        <button id="hotspot-exit" class="hotspot" type="button" aria-label="Step back outside into the snow">
+          <span class="hotspot-tip">❄️ Step Back Outside!</span>
+        </button>
+        <div id="characters-layer-interior" class="characters-layer-interior"></div>
       </div>
 
       <!-- Flying Santa & Rudolph Sleigh -->
@@ -54,60 +83,69 @@
         <img src="/assets/props/santa-sleigh.png" alt="Santa and Rudolph flying sleigh" />
       </div>
 
-      <!-- Live Kid Characters Layer -->
-      <div id="characters-layer" class="characters-layer"></div>
-
-      <!-- 60fps Snowfall, Sparkles & Snowball Fight Canvas -->
+      <!-- 60fps Snowfall, Musical Notes, Sparkles & Snowball Fight Canvas -->
       <canvas id="fx-canvas"></canvas>
 
-      <!-- Cozy 1960s Holiday Special Film Grain & Vignette -->
+      <!-- Vintage 1960s Holiday Special Film Grain & Vignette -->
       <div class="vintage-overlay" aria-hidden="true"></div>
 
-      <!-- Top-Left Vintage Broadcast Title Card -->
+      <!-- Top-Left Vintage Holiday Broadcast Title Card -->
       <header class="title-card">
-        <div class="title-crest" aria-hidden="true">🏠</div>
+        <div class="title-crest" aria-hidden="true">🎸</div>
         <div>
-          <h1 id="party-title">Gingerbread Lane</h1>
+          <h1 id="party-title">Langtry &amp; Friends</h1>
           <div class="title-meta">
-            <span id="party-subtitle">Christmas Party 2026</span>
-            <span class="guest-pill" id="guest-count">0 kids in village</span>
+            <span id="party-subtitle">Nashville Christmas Party • 2026</span>
+            <span class="guest-pill" id="guest-count">0 characters</span>
           </div>
         </div>
       </header>
 
-      <!-- Top-Right Scan-to-Join QR Code Card -->
-      <button id="qr-badge" class="qr-badge" type="button" title="Click to enlarge QR code for kids to scan">
+      <!-- Top-Center District Signpost Bar -->
+      <nav class="district-nav" aria-label="World districts">
+        <button class="district-pill is-active" data-district="0" type="button">🏠 Gingerbread Lane</button>
+        <button class="district-pill" data-district="1" type="button">🎸 North Pole Opry</button>
+        <button class="district-pill" data-district="2" type="button">🛷 Reindeer Barn</button>
+        <button class="district-pill" data-district="interior" type="button">🔥 Cozy Hearth</button>
+      </nav>
+
+      <!-- Pan Left / Right Controls -->
+      <button id="btn-pan-left" class="pan-arrow is-hidden" type="button" aria-label="Previous district">‹</button>
+      <button id="btn-pan-right" class="pan-arrow" type="button" aria-label="Next district">›</button>
+
+      <!-- Top-Right Scan-to-Join QR Code Badge -->
+      <button id="qr-badge" class="qr-badge" type="button" title="Click to enlarge QR code for guests to scan">
         <div class="qr-thumb">
-          <img id="qr-thumb-img" src="/api/qr" alt="Scan to join Gingerbread Lane" />
+          <img id="qr-thumb-img" src="/api/qr" alt="Scan to join the Christmas world" />
         </div>
         <div class="qr-copy">
-          <strong>Join the Scene!</strong>
-          <span>Scan on any phone</span>
+          <strong>Join the World!</strong>
+          <span>Become a character</span>
           <span style="color: var(--pine-green)">Tap to enlarge ↗</span>
         </div>
       </button>
 
       <!-- Friendly Empty Invite -->
       <div id="empty-invite" class="empty-invite">
-        <p>Scan the QR code with a phone to jump into Gingerbread Lane!</p>
+        <p>Scan the QR code to become a living 1960s Rankin/Bass character in North Pole Nashville!</p>
         <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap">
-          <a href="/join" target="_blank" class="btn-festive">📸 Add First Kid Here</a>
-          <button id="btn-show-big-qr" class="btn-festive btn-brass" type="button">📱 Show Big QR Code</button>
+          <a id="link-first-kid" href="/join" target="_blank" class="btn-festive">✨ Create First Character</a>
+          <button id="btn-show-big-qr" class="btn-festive btn-brass" type="button">📱 Big QR Code</button>
         </div>
       </div>
 
-      <!-- Live Arrival & Event Ribbon Banner -->
+      <!-- Arrival & Event Ribbon Banner -->
       <div id="event-banner" class="event-banner" role="status" aria-live="polite"></div>
 
-      <!-- Bottom Vintage Brass Party Dock -->
-      <nav class="stage-dock" aria-label="Village party controls">
-        <button id="btn-scene-toggle" class="dock-btn" type="button">🏠 Go Inside</button>
-        <button id="btn-santa" class="dock-btn" type="button">🛷 Santa Flyby</button>
-        <button id="btn-snowball" class="dock-btn" type="button">❄️ Snowball Fight</button>
-        <button id="btn-dance" class="dock-btn" type="button">💃 Dance Party</button>
-        <button id="btn-music" class="dock-btn" type="button">🎵 Music Box</button>
+      <!-- Bottom Single-Row Vintage Brass Dock -->
+      <nav class="stage-dock" aria-label="Party magic controls">
+        <button id="btn-cruise" class="dock-btn" type="button">🎥 Scenic Pan</button>
+        <button id="btn-santa" class="dock-btn" type="button">🛷 Santa</button>
+        <button id="btn-opry-jam" class="dock-btn" type="button">🎸 Opry Jam</button>
+        <button id="btn-snowball" class="dock-btn" type="button">❄️ Snowballs</button>
+        <button id="btn-music" class="dock-btn" type="button">🎵 Music</button>
         <button id="btn-postcard" class="dock-btn" type="button">📸 Postcard</button>
-        <a href="/join" target="_blank" class="dock-btn dock-join">➕ Add Kid</a>
+        <a id="link-add-kid" href="/join" target="_blank" class="dock-btn dock-join">✨ Join / Studio</a>
         <button id="btn-host" class="dock-btn" type="button" aria-label="Host Settings">⚙️ Host</button>
       </nav>
     </main>
@@ -116,44 +154,53 @@
     <div id="modal-qr" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-label="Scan QR to join">
       <div class="storybook-modal big-qr-box">
         <button class="modal-close" data-close="modal-qr" type="button" aria-label="Close">×</button>
-        <h2>Join Gingerbread Lane! 🎄</h2>
+        <h2 id="qr-modal-title">Join Langtry &amp; Friends! 🎄🎸</h2>
         <p style="margin: 0; color: var(--ink-soft)">
-          Point any phone camera at this code to snap a photo or 3-second silly video, pick a costume, and pop onto the big screen!
+          Point any phone camera here to transform into a real 1960s Rankin/Bass stop-motion character, watch the living Nashville village on your phone, and control yourself on the big TV!
         </p>
         <div class="big-qr-frame">
-          <img id="qr-big-img" src="/api/qr" alt="Large QR code to join the Christmas village" />
+          <img id="qr-big-img" src="/api/qr" alt="Large QR code to join the holiday world" />
         </div>
         <div id="join-url-pill" class="join-url-pill"></div>
       </div>
     </div>
 
-    <!-- Giant Snowglobe Character Spotlight Modal -->
-    <div id="modal-spotlight" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-label="Character spotlight">
+    <!-- Giant Snowglobe Cinema & 3D Toy Spotlight Modal -->
+    <div id="modal-spotlight" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-label="Character showcase">
       <div class="storybook-modal snowglobe-modal">
         <button class="modal-close" data-close="modal-spotlight" type="button" aria-label="Close">×</button>
-        <div class="snowglobe-orb">
+
+        <div class="spotlight-tabs">
+          <button class="spot-tab is-active" data-spot-tab="poses" type="button">🧸 Stop-Motion</button>
+          <button class="spot-tab" data-spot-tab="video" type="button">🎬 Living Movie</button>
+          <button class="spot-tab" data-spot-tab="3d" type="button">🧊 3D Spin Toy</button>
+        </div>
+
+        <div id="snowglobe-orb" class="snowglobe-orb">
           <div id="snowglobe-content" class="snowglobe-content"></div>
         </div>
+
         <div class="snowglobe-base">
-          <strong id="spotlight-name">Friend</strong>
-          <span id="spotlight-tagline">Gingerbread Lane Guest</span>
+          <strong id="spotlight-name">Character</strong>
+          <span id="spotlight-tagline">North Pole Nashville</span>
         </div>
+
+        <div id="pose-strip" class="pose-strip"></div>
+
         <div class="spotlight-actions">
-          <button id="spot-dance" class="btn-festive" type="button">💃 Dance</button>
+          <button id="spot-wave" class="btn-festive btn-cream" type="button">👋 Wave</button>
+          <button id="spot-dance" class="btn-festive" type="button">🎸 Jam</button>
           <button id="spot-snowball" class="btn-festive btn-pine" type="button">❄️ Snowball</button>
-          <button id="spot-toggle-mode" class="btn-festive btn-brass" type="button" style="display: none">
-            ✨ Switch Magic/Puppet
-          </button>
           <button id="spot-remove" class="btn-festive btn-cream" type="button">🗑️ Remove</button>
         </div>
       </div>
     </div>
 
-    <!-- Host Settings Drawer Modal -->
+    <!-- Host & Shareable Family Villages Modal -->
     <div id="modal-host" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-label="Host settings">
       <div class="storybook-modal">
         <button class="modal-close" data-close="modal-host" type="button" aria-label="Close">×</button>
-        <h2>Host Party Controls ⚙️</h2>
+        <h2>Host &amp; Village Controls ⚙️</h2>
 
         <div class="host-section">
           <h3>Party Title &amp; Atmosphere</h3>
@@ -170,32 +217,41 @@
         </div>
 
         <div class="host-section">
-          <h3>✨ AI Claymation &amp; Frosty Makeover</h3>
+          <h3>✨ AI Character Forge Status</h3>
           <div class="host-row">
-            <span id="ai-status-chip" class="status-chip is-off">Checking AI status…</span>
+            <span id="ai-status-chip" class="status-chip">Checking AI Forge...</span>
           </div>
-          <p style="margin: 4px 0 10px; font-size: 13px; color: var(--ink-soft)">
-            Optionally connect a Gemini or OpenAI API key so kids can tap “Magic Makeover” on their phone to transform into a full Rankin/Bass figurine! (Saved server-side only.)
-          </p>
           <div class="host-row">
-            <select id="select-ai-provider" class="host-input" style="max-width: 135px; flex: 0 0 auto">
+            <select id="select-ai-provider" class="host-input" style="max-width: 120px; flex: 0 0 auto">
+              <option value="fal">fal.ai</option>
               <option value="gemini">Gemini</option>
-              <option value="openai">OpenAI</option>
             </select>
-            <input id="input-ai-key" class="host-input" type="password" placeholder="Paste API key (optional)" />
-            <button id="btn-save-ai-key" class="btn-festive btn-brass" type="button">Enable</button>
+            <input id="input-ai-key" class="host-input" type="password" placeholder="Optional override key" />
+            <button id="btn-save-ai-key" class="btn-festive btn-brass" type="button">Update</button>
           </div>
         </div>
 
         <div class="host-section">
-          <h3>Guests in the Village (<span id="host-guest-count">0</span>)</h3>
+          <h3>🏡 Create a New Family Village (Share with Friends!)</h3>
+          <p style="margin: 0 0 8px; font-size: 13px; color: var(--ink-soft)">
+            Want to share this with another family so they get their own private Christmas world?
+          </p>
+          <div class="host-row">
+            <input id="input-new-village" class="host-input" type="text" placeholder="e.g. The Miller Family" />
+            <button id="btn-create-village" class="btn-festive btn-brass" type="button">Create World ✨</button>
+          </div>
+          <div id="new-village-result" style="font-size: 13px; font-weight: 700; color: var(--pine-dark)"></div>
+        </div>
+
+        <div class="host-section">
+          <h3>Characters in This World (<span id="host-guest-count">0</span>)</h3>
           <div id="host-guest-list" class="guest-list"></div>
         </div>
       </div>
     </div>
 
-    <script src="/js/audio.js"></script>
-    <script src="/js/puppet.js"></script>
-    <script src="/js/stage.js"></script>
+    <script src="/js/audio.js?v=2"></script>
+    <script src="/js/puppet.js?v=2"></script>
+    <script src="/js/stage.js?v=2"></script>
   </body>
 </html>

@@ -1,44 +1,35 @@
 (function () {
-  const STORAGE_KEY = 'gingerbread_lane_my_kids_v1';
+  function getVillageSlug() {
+    const m = location.pathname.match(/^\/v\/([^/]+)/);
+    if (m) return decodeURIComponent(m[1]);
+    return new URLSearchParams(location.search).get('village') || 'langtry-and-friends';
+  }
+
+  const villageSlug = getVillageSlug();
+  const STORAGE_KEY = `holiday_world_kids_${villageSlug}`;
 
   let catalog = null;
-  let aiStatus = { enabled: false, provider: null };
   let allCharacters = [];
   let myKidIds = loadSavedKidIds();
-  let activeRemoteId = null;
-  let selectedMagicStyle = 'mix';
+  let activeCharId = null;
+  let activeTab = 'studio';
+  let worldFrameLoaded = false;
 
-  // Draft state for creating a new character
   const draft = {
     name: '',
-    mediaType: 'photo',
-    mediaBlob: null,
-    mediaPreviewUrl: null,
+    customNotes: '',
+    styleId: 'mix',
+    outfitId: 'nashville-cowboy',
+    propId: 'auto',
+    zone: 'opry-stage',
+    photoItems: [], // { file, url }
+    videoFile: null,
     posterBlob: null,
-    outfitId: 'ugly-sweater',
-    hatId: 'santa-hat',
-    zone: 'courtyard',
-    vintageFilter: true,
-    crop: { x: 0, y: 0, zoom: 1.15 },
   };
-
-  // Recorder handles
-  let mediaStream = null;
-  let mediaRecorder = null;
-  let recordedChunks = [];
-
-  // DOM refs
-  const viewCreate = document.getElementById('view-create');
-  const viewRemote = document.getElementById('view-remote');
-  const kidSwitcher = document.getElementById('kid-switcher');
-  const createPuppetMount = document.getElementById('create-puppet-mount');
-  const createPreviewHint = document.getElementById('create-preview-hint');
-  const remotePuppetMount = document.getElementById('remote-puppet-mount');
 
   function loadSavedKidIds() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      const parsed = JSON.parse(raw || '[]');
+      const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
       return Array.isArray(parsed) ? parsed : [];
     } catch (_) {
       return [];
@@ -65,50 +56,127 @@
     el.textContent = msg;
   }
 
-  // Generate an adorable default placeholder smiling gingerbread face data URL before a photo is picked
-  const PLACEHOLDER_FACE =
-    'data:image/svg+xml;utf8,' +
-    encodeURIComponent(
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
-        <rect width="120" height="120" fill="#f5dfb9"/>
-        <circle cx="42" cy="48" r="6" fill="#2c1810"/>
-        <circle cx="78" cy="48" r="6" fill="#2c1810"/>
-        <circle cx="30" cy="64" r="9" fill="#eb8a7b" opacity="0.55"/>
-        <circle cx="90" cy="64" r="9" fill="#eb8a7b" opacity="0.55"/>
-        <path d="M40 70 Q60 88 80 70" fill="none" stroke="#871c19" stroke-width="5.5" stroke-linecap="round"/>
-      </svg>`
-    );
-
-  // =========================================================================
-  // Render Pickers & Live Previews
-  // =========================================================================
-  function renderOutfitGrid(containerId, selectedId, onSelect) {
-    const el = document.getElementById(containerId);
-    el.innerHTML = '';
-    for (const outfit of catalog.outfits) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `picker-tile${outfit.id === selectedId ? ' is-selected' : ''}`;
-      btn.innerHTML = `<img src="${outfit.image}" alt="${outfit.name}" /><span>${outfit.name}</span>`;
-      btn.addEventListener('click', () => onSelect(outfit.id));
-      el.appendChild(btn);
-    }
+  function upsertChar(ch) {
+    const idx = allCharacters.findIndex((c) => c.id === ch.id);
+    if (idx >= 0) allCharacters[idx] = ch;
+    else allCharacters.push(ch);
   }
 
-  function renderHatGrid(containerId, selectedId, onSelect) {
-    const el = document.getElementById(containerId);
-    el.innerHTML = '';
-    for (const hat of catalog.hats) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `picker-tile${hat.id === selectedId ? ' is-selected' : ''}`;
-      const thumb = hat.image
-        ? `<img src="${hat.image}" alt="${hat.name}" />`
-        : `<div style="height:62px;display:flex;align-items:center;justify-content:center;font-size:28px">✨</div>`;
-      btn.innerHTML = `${thumb}<span>${hat.name}</span>`;
-      btn.addEventListener('click', () => onSelect(hat.id));
-      el.appendChild(btn);
+  // =========================================================================
+  // Tab Navigation (Studio | Live World | My Character)
+  // =========================================================================
+  function switchTab(tab) {
+    activeTab = tab;
+    document.getElementById('view-studio').classList.toggle('is-hidden', tab !== 'studio');
+    document.getElementById('view-world').classList.toggle('is-hidden', tab !== 'world');
+    document.getElementById('view-play').classList.toggle('is-hidden', tab !== 'play');
+
+    document.querySelectorAll('.pocket-tab').forEach((btn) =>
+      btn.classList.toggle('is-active', btn.dataset.tab === tab)
+    );
+
+    if (tab === 'world' && !worldFrameLoaded) {
+      const embedSrc =
+        villageSlug === 'langtry-and-friends'
+          ? '/?embed=1'
+          : `/v/${encodeURIComponent(villageSlug)}?embed=1`;
+      document.getElementById('world-embed-frame').src = embedSrc;
+      worldFrameLoaded = true;
     }
+
+    if (tab === 'play') {
+      const ch = allCharacters.find((c) => c.id === activeCharId) ||
+        myKidIds.map((id) => allCharacters.find((c) => c.id === id)).filter(Boolean).pop();
+      if (ch) {
+        activeCharId = ch.id;
+        renderPlayView(ch);
+      } else {
+        switchTab('studio');
+      }
+    }
+
+    renderKidSwitcher();
+  }
+
+  function renderKidSwitcher() {
+    const el = document.getElementById('kid-switcher');
+    const mine = myKidIds.map((id) => allCharacters.find((c) => c.id === id)).filter(Boolean);
+    if (!mine.length) {
+      el.innerHTML = '';
+      return;
+    }
+    el.innerHTML = '';
+    for (const k of mine) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = `kid-chip${activeTab === 'play' && activeCharId === k.id ? ' is-active' : ''}`;
+      chip.textContent = `🎄 ${k.name}`;
+      chip.onclick = () => {
+        activeCharId = k.id;
+        switchTab('play');
+      };
+      el.appendChild(chip);
+    }
+    const addChip = document.createElement('button');
+    addChip.type = 'button';
+    addChip.className = `kid-chip${activeTab === 'studio' ? ' is-active' : ''}`;
+    addChip.textContent = '➕ New Character';
+    addChip.onclick = () => switchTab('studio');
+    el.appendChild(addChip);
+  }
+
+  // =========================================================================
+  // Studio Pickers & Multi-Photo / Video Upload
+  // =========================================================================
+  function renderStudioPickers() {
+    if (!catalog) return;
+
+    const stylesEl = document.getElementById('studio-styles');
+    stylesEl.innerHTML = '';
+    for (const s of catalog.styles) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `style-tile${draft.styleId === s.id ? ' is-selected' : ''}`;
+      b.innerHTML = `<strong>${s.name}</strong><span>${s.desc}</span>`;
+      b.onclick = () => {
+        draft.styleId = s.id;
+        renderStudioPickers();
+      };
+      stylesEl.appendChild(b);
+    }
+
+    const outfitsEl = document.getElementById('studio-outfits');
+    outfitsEl.innerHTML = '';
+    for (const o of catalog.outfits) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `picker-tile${draft.outfitId === o.id ? ' is-selected' : ''}`;
+      b.innerHTML = `<span class="tile-emoji">${o.emoji}</span><span class="tile-name">${o.name}</span><span class="tile-badge">${o.badge}</span>`;
+      b.onclick = () => {
+        draft.outfitId = o.id;
+        renderStudioPickers();
+      };
+      outfitsEl.appendChild(b);
+    }
+
+    const propsEl = document.getElementById('studio-props');
+    propsEl.innerHTML = '';
+    for (const p of catalog.props) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `picker-tile${draft.propId === p.id ? ' is-selected' : ''}`;
+      b.innerHTML = `<span class="tile-emoji">${p.emoji}</span><span class="tile-name">${p.name}</span>`;
+      b.onclick = () => {
+        draft.propId = p.id;
+        renderStudioPickers();
+      };
+      propsEl.appendChild(b);
+    }
+
+    renderZoneRow('studio-zones', draft.zone, (zoneId) => {
+      draft.zone = zoneId;
+      renderStudioPickers();
+    });
   }
 
   function renderZoneRow(containerId, selectedId, onSelect) {
@@ -118,553 +186,514 @@
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `zone-pill${z.id === selectedId ? ' is-selected' : ''}`;
-      btn.textContent = `${z.icon} ${z.name}`;
-      btn.addEventListener('click', () => onSelect(z.id));
+      btn.textContent = `${z.emoji} ${z.name}`;
+      btn.onclick = () => onSelect(z.id);
       el.appendChild(btn);
     }
   }
 
-  function renderCreatePreview() {
-    if (!catalog) return;
-    createPuppetMount.innerHTML = '';
-    const previewChar = {
-      name: draft.name || 'You!',
-      mediaType: draft.mediaBlob ? draft.mediaType : 'photo',
-      mediaUrl: draft.mediaPreviewUrl || PLACEHOLDER_FACE,
-      outfitId: draft.outfitId,
-      hatId: draft.hatId,
-      vintageFilter: draft.vintageFilter,
-      crop: draft.crop,
-      displayMode: 'puppet',
-    };
-    const puppet = window.PuppetRenderer.buildPuppetElement(previewChar, catalog, {
-      showName: true,
-      size: 148,
-      interactive: false,
+  function renderPhotoThumbs() {
+    const wrap = document.getElementById('photo-thumbs');
+    wrap.innerHTML = '';
+    draft.photoItems.forEach((item, idx) => {
+      const box = document.createElement('div');
+      box.className = 'photo-thumb-item';
+      box.innerHTML = `<img src="${item.url}" alt="Reference photo ${idx + 1}" />`;
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'photo-thumb-del';
+      del.textContent = '×';
+      del.onclick = () => {
+        URL.revokeObjectURL(item.url);
+        draft.photoItems.splice(idx, 1);
+        renderPhotoThumbs();
+      };
+      box.appendChild(del);
+      wrap.appendChild(box);
     });
-    createPuppetMount.appendChild(puppet);
-    createPreviewHint.textContent = draft.mediaBlob
-      ? draft.mediaType === 'video'
-        ? '🎥 Live looping video preview!'
-        : '📸 Looking festive!'
-      : '📸 Snap a photo or video below!';
-  }
 
-  function renderKidSwitcher() {
-    const validKids = myKidIds
-      .map((id) => allCharacters.find((c) => c.id === id))
-      .filter(Boolean);
-
-    if (!validKids.length) {
-      kidSwitcher.innerHTML = '';
-      return;
-    }
-
-    kidSwitcher.innerHTML = '';
-    for (const k of validKids) {
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = `kid-chip${activeRemoteId === k.id ? ' is-active' : ''}`;
-      chip.textContent = `🎄 ${k.name}`;
-      chip.addEventListener('click', () => openRemoteFor(k.id));
-      kidSwitcher.appendChild(chip);
-    }
-    const addChip = document.createElement('button');
-    addChip.type = 'button';
-    addChip.className = `kid-chip${!activeRemoteId ? ' is-active' : ''}`;
-    addChip.textContent = '➕ New Kid';
-    addChip.addEventListener('click', () => openCreateView());
-    kidSwitcher.appendChild(addChip);
-  }
-
-  function openCreateView() {
-    activeRemoteId = null;
-    viewRemote.classList.add('is-hidden');
-    viewCreate.classList.remove('is-hidden');
-    renderKidSwitcher();
-    renderCreatePreview();
-  }
-
-  function openRemoteFor(id) {
-    const char = allCharacters.find((c) => c.id === id);
-    if (!char) {
-      openCreateView();
-      return;
-    }
-    activeRemoteId = id;
-    viewCreate.classList.add('is-hidden');
-    viewRemote.classList.remove('is-hidden');
-    renderKidSwitcher();
-    renderRemoteView(char);
-  }
-
-  function renderRemoteView(char) {
-    document.getElementById('remote-kid-name').textContent = char.name;
-    remotePuppetMount.innerHTML = '';
-    const puppet = window.PuppetRenderer.buildPuppetElement(char, catalog, {
-      showName: true,
-      size: 150,
-      interactive: false,
-    });
-    remotePuppetMount.appendChild(puppet);
-
-    renderOutfitGrid('remote-outfits', char.outfitId, (outfitId) => patchActiveChar({ outfitId }));
-    renderHatGrid('remote-hats', char.hatId, (hatId) => patchActiveChar({ hatId }));
-    renderZoneRow('remote-zones', char.zone, (zone) => patchActiveChar({ zone }));
-
-    const toggleAiBtn = document.getElementById('btn-toggle-ai-mode');
-    if (char.aiFigurineUrl) {
-      toggleAiBtn.style.display = 'inline-flex';
-      toggleAiBtn.textContent = char.displayMode === 'ai' ? '🧸 Use Real Face Puppet' : '✨ Use Magic Figurine';
-    } else {
-      toggleAiBtn.style.display = 'none';
-    }
-
-    const magicBtn = document.getElementById('btn-run-magic');
-    const magicDesc = document.getElementById('magic-desc');
-    if (aiStatus?.enabled) {
-      magicBtn.disabled = false;
-      magicDesc.textContent = `Turn ${char.name}'s photo into a genuine 1960s stop-motion & Frosty cartoon figurine wearing your chosen outfit!`;
-    } else {
-      magicBtn.disabled = false;
-      magicDesc.textContent =
-        'Want a full AI Rankin/Bass figurine? Ask the party host to enable Gemini or OpenAI in ⚙️ Host Settings on the TV — your instant animated puppet is already live!';
+    if (draft.videoFile) {
+      const box = document.createElement('div');
+      box.className = 'photo-thumb-item';
+      box.style.display = 'flex';
+      box.style.alignItems = 'center';
+      box.style.justifyContent = 'center';
+      box.style.color = '#ffe291';
+      box.style.fontSize = '12px';
+      box.style.fontWeight = '700';
+      box.textContent = '🎥 Video';
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'photo-thumb-del';
+      del.textContent = '×';
+      del.onclick = () => {
+        draft.videoFile = null;
+        draft.posterBlob = null;
+        renderPhotoThumbs();
+      };
+      box.appendChild(del);
+      wrap.appendChild(box);
     }
   }
 
-  async function patchActiveChar(patch) {
-    if (!activeRemoteId) return;
-    try {
-      const res = await fetch(`/api/characters/${encodeURIComponent(activeRemoteId)}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(patch),
-      });
-      const data = await res.json();
-      if (data.character) {
-        upsertChar(data.character);
-        renderRemoteView(data.character);
-      }
-    } catch (_) {}
-  }
-
-  function upsertChar(ch) {
-    const idx = allCharacters.findIndex((c) => c.id === ch.id);
-    if (idx >= 0) allCharacters[idx] = ch;
-    else allCharacters.push(ch);
-  }
-
-  // =========================================================================
-  // Photo & Video Capture (including poster frame extraction for videos!)
-  // =========================================================================
-  function captureVideoPosterBlob(videoUrl) {
+  function extractVideoPoster(file) {
     return new Promise((resolve) => {
+      const url = URL.createObjectURL(file);
       const v = document.createElement('video');
-      v.src = videoUrl;
+      v.src = url;
       v.muted = true;
       v.playsInline = true;
-      v.currentTime = 0.25;
       const done = () => {
         try {
           const c = document.createElement('canvas');
-          const w = v.videoWidth || 480;
-          const h = v.videoHeight || 480;
-          c.width = w;
-          c.height = h;
-          c.getContext('2d').drawImage(v, 0, 0, w, h);
-          c.toBlob((blob) => resolve(blob), 'image/jpeg', 0.86);
+          c.width = v.videoWidth || 640;
+          c.height = v.videoHeight || 640;
+          c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+          c.toBlob((blob) => {
+            URL.revokeObjectURL(url);
+            resolve(blob);
+          }, 'image/jpeg', 0.88);
         } catch (_) {
+          URL.revokeObjectURL(url);
           resolve(null);
         }
       };
       v.addEventListener('seeked', done, { once: true });
       v.addEventListener('loadeddata', () => {
-        if (v.readyState >= 2) {
-          try {
-            v.currentTime = Math.min(0.3, v.duration / 3 || 0);
-          } catch (_) {
-            done();
-          }
+        try {
+          v.currentTime = Math.min(0.4, (v.duration || 1) / 3);
+        } catch (_) {
+          done();
         }
       });
-      v.addEventListener('error', () => resolve(null), { once: true });
+      v.addEventListener('error', () => {
+        URL.revokeObjectURL(url);
+        resolve(null);
+      }, { once: true });
       setTimeout(() => resolve(null), 4000);
     });
   }
 
-  function setDraftMedia(fileOrBlob, isVideo, posterBlob = null) {
-    if (draft.mediaPreviewUrl && draft.mediaPreviewUrl.startsWith('blob:')) {
-      URL.revokeObjectURL(draft.mediaPreviewUrl);
-    }
-    draft.mediaType = isVideo ? 'video' : 'photo';
-    draft.mediaBlob = fileOrBlob;
-    draft.mediaPreviewUrl = URL.createObjectURL(fileOrBlob);
-    draft.posterBlob = posterBlob;
-    document.getElementById('crop-panel').classList.remove('is-hidden');
-    showStatus('create-status', '');
-    renderCreatePreview();
-
-    if (isVideo && !posterBlob) {
-      captureVideoPosterBlob(draft.mediaPreviewUrl).then((b) => {
-        if (b) draft.posterBlob = b;
-      });
-    }
-  }
-
-  async function openCameraRecorder() {
-    const box = document.getElementById('recorder-box');
-    const liveVid = document.getElementById('recorder-live');
-    const statusEl = document.getElementById('recorder-status');
-
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
-      // Fallback to native phone camera video capture!
-      document.getElementById('input-video').click();
-      return;
-    }
-
-    try {
-      stopCameraRecorder();
-      mediaStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 640 } },
-        audio: true,
-      });
-      liveVid.srcObject = mediaStream;
-      box.classList.remove('is-hidden');
-      statusEl.textContent = 'Smile, wave, or make a silly face! Ready for 3s';
-    } catch (_) {
-      // If camera permission blocked or HTTP without camera API, fallback smoothly to native file/camera input
-      document.getElementById('input-video').click();
-    }
-  }
-
-  function stopCameraRecorder() {
-    if (mediaStream) {
-      mediaStream.getTracks().forEach((t) => t.stop());
-      mediaStream = null;
-    }
-    document.getElementById('recorder-box').classList.add('is-hidden');
-  }
-
-  function startThreeSecRecording() {
-    if (!mediaStream) return;
-    const statusEl = document.getElementById('recorder-status');
-    const startBtn = document.getElementById('btn-start-rec');
-    const liveVid = document.getElementById('recorder-live');
-    startBtn.disabled = true;
-
-    // Grab a sharp still poster frame right as they smile!
-    let stillBlob = null;
-    try {
-      const c = document.createElement('canvas');
-      c.width = liveVid.videoWidth || 480;
-      c.height = liveVid.videoHeight || 480;
-      const g = c.getContext('2d');
-      g.translate(c.width, 0);
-      g.scale(-1, 1);
-      g.drawImage(liveVid, 0, 0, c.width, c.height);
-      c.toBlob((b) => (stillBlob = b), 'image/jpeg', 0.88);
-    } catch (_) {}
-
-    recordedChunks = [];
-    const mimeCandidates = ['video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
-    const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || '';
-
-    mediaRecorder = new MediaRecorder(mediaStream, mimeType ? { mimeType } : undefined);
-    mediaRecorder.ondataavailable = (e) => {
-      if (e.data && e.data.size > 0) recordedChunks.push(e.data);
-    };
-    mediaRecorder.onstop = () => {
-      const blob = new Blob(recordedChunks, { type: mimeType || 'video/webm' });
-      setDraftMedia(blob, true, stillBlob);
-      stopCameraRecorder();
-      startBtn.disabled = false;
-    };
-
-    mediaRecorder.start();
-    let left = 3;
-    statusEl.textContent = `🔴 Recording... ${left}!`;
-    const timer = setInterval(() => {
-      left--;
-      if (left > 0) {
-        statusEl.textContent = `🔴 Recording... ${left}!`;
-      } else {
-        clearInterval(timer);
-        statusEl.textContent = '✨ Got it!';
-        if (mediaRecorder && mediaRecorder.state !== 'inactive') {
-          mediaRecorder.stop();
-        }
-      }
-    }, 1000);
-  }
-
   // =========================================================================
-  // Submit Character to Live Village
+  // Forge New Character via Nano Banana 3!
   // =========================================================================
-  async function submitNewKid() {
+  async function forgeNewCharacter() {
     const name = document.getElementById('kid-name').value.trim();
     if (!name) {
-      showStatus('create-status', 'Please type your name first!', true);
+      showStatus('studio-status', 'Type your name first!', true);
       document.getElementById('kid-name').focus();
       return;
     }
-    if (!draft.mediaBlob) {
-      showStatus('create-status', 'Tap Photo or 3-Sec Video to add your smiling face!', true);
+    if (!draft.photoItems.length && !draft.posterBlob) {
+      showStatus('studio-status', 'Add at least 1 photo (or video clip) so Nano Banana 3 can sculpt your character!', true);
       return;
     }
 
-    const btn = document.getElementById('btn-submit-kid');
+    const btn = document.getElementById('btn-forge-char');
+    const prog = document.getElementById('forge-progress');
+    const progText = document.getElementById('forge-progress-text');
     btn.disabled = true;
-    btn.textContent = '✨ Dropping you into Gingerbread Lane...';
-    showStatus('create-status', '');
+    prog.classList.remove('is-hidden');
+    showStatus('studio-status', '');
+
+    const messages = [
+      'Sculpting your Rankin/Bass clay & felt figurine with Nano Banana 3...',
+      'Stitching your festive holiday outfit & boots...',
+      'Dropping you right into North Pole Nashville...',
+    ];
+    let mIdx = 0;
+    const msgTimer = setInterval(() => {
+      mIdx = (mIdx + 1) % messages.length;
+      progText.textContent = messages[mIdx];
+    }, 3600);
 
     try {
       const form = new FormData();
+      form.append('village', villageSlug);
       form.append('name', name);
+      form.append('customNotes', document.getElementById('kid-notes').value.trim());
+      form.append('styleId', draft.styleId);
       form.append('outfitId', draft.outfitId);
-      form.append('hatId', draft.hatId);
+      form.append('propId', draft.propId);
       form.append('zone', draft.zone);
-      form.append('vintageFilter', String(draft.vintageFilter));
-      form.append('crop', JSON.stringify(draft.crop));
 
-      const ext = draft.mediaType === 'video' ? (draft.mediaBlob.type.includes('mp4') ? 'mp4' : 'webm') : 'jpg';
-      form.append('media', draft.mediaBlob, `kid.${ext}`);
+      draft.photoItems.slice(0, 3).forEach((item, i) => {
+        form.append('photos', item.file, `photo-${i}.jpg`);
+      });
+      if (draft.videoFile) {
+        form.append('video', draft.videoFile, draft.videoFile.name || 'clip.mp4');
+      }
       if (draft.posterBlob) {
         form.append('poster', draft.posterBlob, 'poster.jpg');
       }
 
-      const res = await fetch('/api/characters', { method: 'POST', body: form });
+      const res = await fetch(`/api/characters?village=${encodeURIComponent(villageSlug)}`, {
+        method: 'POST',
+        body: form,
+      });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Upload failed');
+      if (!res.ok) throw new Error(data.error || 'Could not forge character');
 
       upsertChar(data.character);
       saveKidId(data.character.id);
+      activeCharId = data.character.id;
 
-      // Reset draft for next sibling
-      draft.name = '';
-      draft.mediaBlob = null;
+      // Clear draft for next family member
+      draft.photoItems.forEach((p) => URL.revokeObjectURL(p.url));
+      draft.photoItems = [];
+      draft.videoFile = null;
       draft.posterBlob = null;
       document.getElementById('kid-name').value = '';
-      document.getElementById('crop-panel').classList.add('is-hidden');
+      document.getElementById('kid-notes').value = '';
+      renderPhotoThumbs();
 
-      openRemoteFor(data.character.id);
+      switchTab('play');
+      showStatus('play-status', `🎉 ${data.character.name} is LIVE on the big screen! Your 4 animated poses are finishing now...`, false);
     } catch (err) {
-      showStatus('create-status', err.message || 'Something went wrong — try again!', true);
+      showStatus('studio-status', err.message, true);
     } finally {
+      clearInterval(msgTimer);
+      prog.classList.add('is-hidden');
       btn.disabled = false;
-      btn.textContent = '🎄 Send Me to Gingerbread Lane!';
     }
   }
 
   // =========================================================================
-  // AI Rankin/Bass + Frosty Magic Makeover Trigger
+  // Play, Wardrobe Closet, Living 5s Movie & 3D Spin Toy View
   // =========================================================================
-  async function runMagicMakeover() {
-    if (!activeRemoteId) return;
-    const btn = document.getElementById('btn-run-magic');
-    btn.disabled = true;
-    btn.textContent = '✨ Sprinkling North Pole claymation magic...';
-    showStatus('magic-status', 'Painting your 1960s holiday figurine (takes ~8–15 seconds)...', false);
+  function renderPlayView(char) {
+    if (!char || !catalog) return;
+    document.getElementById('play-kid-name').textContent = char.name;
+    const heroImg = document.getElementById('play-hero-img');
+    heroImg.src = (char.frames && char.frames.idle) || char.heroUrl;
 
-    try {
-      const res = await fetch(`/api/characters/${encodeURIComponent(activeRemoteId)}/magic`, {
-        method: 'POST',
+    const badge = document.getElementById('play-status-badge');
+    badge.textContent =
+      char.sheetStatus === 'generating'
+        ? '✨ Forging 4 animated stop-motion poses (~12s)...'
+        : char.sheetStatus === 'ready'
+          ? '✨ 4-Pose Stop-Motion Active • Live on TV!'
+          : '📡 Live in North Pole Nashville!';
+
+    // 4-pose thumbnail strip
+    const strip = document.getElementById('play-pose-strip');
+    strip.innerHTML = '';
+    const poses = [
+      ['idle', 'Smile'],
+      ['wave', 'Wave'],
+      ['dance', 'Jam'],
+      ['snowball', 'Snowball'],
+    ];
+    if (char.frames && Object.keys(char.frames).length > 1) {
+      poses.forEach(([key, label], idx) => {
+        if (!char.frames[key]) return;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `pose-btn${idx === 0 ? ' is-active' : ''}`;
+        b.innerHTML = `<img src="${char.frames[key]}" alt="${label}" /><span>${label}</span>`;
+        b.onclick = () => {
+          heroImg.src = char.frames[key];
+          strip.querySelectorAll('.pose-btn').forEach((x) => x.classList.toggle('is-active', x === b));
+        };
+        strip.appendChild(b);
+      });
+    }
+
+    // Living 5-Second Video Slot
+    const vidSlot = document.getElementById('slot-living-video');
+    const vidBtn = document.getElementById('btn-forge-video');
+    vidSlot.innerHTML = '';
+    if (char.livingVideoUrl) {
+      const v = document.createElement('video');
+      v.src = char.livingVideoUrl;
+      v.controls = true;
+      v.loop = true;
+      v.playsInline = true;
+      vidSlot.appendChild(v);
+      vidBtn.disabled = false;
+      vidBtn.textContent = '🎬 Play on Big TV!';
+      vidBtn.onclick = () => sendAction('spotlight-video');
+    } else if (char.livingVideoStatus === 'generating') {
+      vidSlot.innerHTML = '<div style="padding:18px 8px;font-size:12px">✨ Creating 5s stop-motion movie w/ sound...</div>';
+      vidBtn.disabled = true;
+      vidBtn.textContent = '✨ Generating...';
+    } else {
+      vidSlot.innerHTML = '<div style="padding:16px 8px;font-size:11.5px;opacity:0.85">5-sec Rankin/Bass clip with sleigh bells & music!</div>';
+      vidBtn.disabled = false;
+      vidBtn.textContent = '🎬 Bring Me to Life!';
+      vidBtn.onclick = triggerLivingVideo;
+    }
+
+    // 3D Clay Figurine Slot
+    const m3dSlot = document.getElementById('slot-model-3d');
+    const m3dBtn = document.getElementById('btn-forge-3d');
+    m3dSlot.innerHTML = '';
+    if (char.model3dUrl) {
+      const mv = document.createElement('model-viewer');
+      mv.setAttribute('src', char.model3dUrl);
+      mv.setAttribute('camera-controls', '');
+      mv.setAttribute('auto-rotate', '');
+      mv.setAttribute('shadow-intensity', '1');
+      m3dSlot.appendChild(mv);
+      m3dBtn.disabled = false;
+      m3dBtn.textContent = '🧊 Show 3D on TV!';
+      m3dBtn.onclick = () => sendAction('spotlight-3d');
+    } else if (char.model3dStatus === 'generating') {
+      m3dSlot.innerHTML = '<div style="padding:18px 8px;font-size:12px">✨ Sculpting your 360° 3D clay toy (~30s)...</div>';
+      m3dBtn.disabled = true;
+      m3dBtn.textContent = '✨ Sculpting 3D...';
+    } else {
+      m3dSlot.innerHTML = '<div style="padding:16px 8px;font-size:11.5px;opacity:0.85">Real 3D figurine you can spin with your finger!</div>';
+      m3dBtn.disabled = false;
+      m3dBtn.textContent = '🧊 Sculpt 3D Toy!';
+      m3dBtn.onclick = trigger3dModel;
+    }
+
+    // True Wardrobe Closet grid (shows ✓ In Closet badge for cached outfits!)
+    const outfitsEl = document.getElementById('play-outfits');
+    outfitsEl.innerHTML = '';
+    for (const o of catalog.outfits) {
+      const inCloset = Boolean(char.wardrobe && char.wardrobe[o.id]);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `picker-tile${char.outfitId === o.id ? ' is-selected' : ''}`;
+      b.innerHTML = `
+        ${inCloset ? '<span class="closet-tag">✓ Instant</span>' : ''}
+        <span class="tile-emoji">${o.emoji}</span>
+        <span class="tile-name">${o.name}</span>
+      `;
+      b.onclick = () => swapWardrobeOutfit(o.id, o.name, inCloset);
+      outfitsEl.appendChild(b);
+    }
+
+    // Walk across all 3 Nashville districts!
+    renderZoneRow('play-zones', char.zone, async (zoneId) => {
+      const res = await fetch(`/api/characters/${encodeURIComponent(char.id)}?village=${encodeURIComponent(villageSlug)}`, {
+        method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ styleMix: selectedMagicStyle }),
+        body: JSON.stringify({ village: villageSlug, zone: zoneId }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not create Magic Makeover');
+      if (data.character) {
+        upsertChar(data.character);
+        renderPlayView(data.character);
+      }
+    });
+  }
+
+  async function swapWardrobeOutfit(outfitId, outfitName, inCloset) {
+    if (!activeCharId) return;
+    showStatus(
+      'play-status',
+      inCloset ? `👕 Switching to ${outfitName}...` : `✨ Nano Banana 3 is tailoring ${outfitName} for your character (~12s)...`,
+      false
+    );
+    try {
+      const res = await fetch(`/api/characters/${encodeURIComponent(activeCharId)}/outfit?village=${encodeURIComponent(villageSlug)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ village: villageSlug, outfitId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Outfit change failed');
       upsertChar(data.character);
-      renderRemoteView(data.character);
-      showStatus('magic-status', '🎉 Ta-da! Check out the big TV screen!', false);
+      renderPlayView(data.character);
+      showStatus('play-status', `✨ Looking sharp in ${outfitName}! Check the big TV!`, false);
     } catch (err) {
-      showStatus('magic-status', err.message, true);
-    } finally {
-      btn.disabled = false;
-      btn.textContent = '✨ Transform My Look!';
+      showStatus('play-status', err.message, true);
     }
   }
 
-  // =========================================================================
-  // Wire All Controls & WebSocket Updates
-  // =========================================================================
-  function wireControls() {
-    document.getElementById('kid-name').addEventListener('input', (e) => {
-      draft.name = e.target.value;
-      renderCreatePreview();
-    });
-
-    document.getElementById('btn-pick-photo').addEventListener('click', () => {
-      stopCameraRecorder();
-      document.getElementById('input-photo').click();
-    });
-
-    document.getElementById('btn-open-recorder').addEventListener('click', openCameraRecorder);
-    document.getElementById('btn-pick-video-file').addEventListener('click', () => {
-      stopCameraRecorder();
-      document.getElementById('input-video').click();
-    });
-    document.getElementById('btn-start-rec').addEventListener('click', startThreeSecRecording);
-    document.getElementById('btn-cancel-rec').addEventListener('click', stopCameraRecorder);
-
-    document.getElementById('input-photo').addEventListener('change', (e) => {
-      const file = e.target.files?.[0];
-      if (file) setDraftMedia(file, false);
-    });
-
-    document.getElementById('input-video').addEventListener('change', (e) => {
-      const file = e.target.files?.[0];
-      if (file) setDraftMedia(file, true);
-    });
-
-    for (const [id, key] of [
-      ['crop-zoom', 'zoom'],
-      ['crop-x', 'x'],
-      ['crop-y', 'y'],
-    ]) {
-      document.getElementById(id).addEventListener('input', (e) => {
-        draft.crop[key] = Number(e.target.value);
-        renderCreatePreview();
+  async function triggerLivingVideo() {
+    if (!activeCharId) return;
+    showStatus('play-status', '🎬 Generating your 5-second Rankin/Bass stop-motion movie with sound (~10s)...', false);
+    try {
+      const res = await fetch(`/api/characters/${encodeURIComponent(activeCharId)}/living-video?village=${encodeURIComponent(villageSlug)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ village: villageSlug }),
       });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Video generation failed');
+      upsertChar(data.character);
+      renderPlayView(data.character);
+      showStatus('play-status', '🎬 Your Living Stop-Motion Movie is ready! Tap "Play on Big TV!"', false);
+    } catch (err) {
+      showStatus('play-status', err.message, true);
     }
-
-    document.getElementById('check-vintage').addEventListener('change', (e) => {
-      draft.vintageFilter = e.target.checked;
-      renderCreatePreview();
-    });
-
-    document.getElementById('btn-submit-kid').addEventListener('click', submitNewKid);
-
-    // Remote action buttons
-    document.querySelectorAll('.remote-action-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        if (!activeRemoteId) return;
-        fetch(`/api/characters/${encodeURIComponent(activeRemoteId)}/action`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: btn.dataset.action }),
-        });
-      });
-    });
-
-    // Magic style selector
-    document.querySelectorAll('#magic-styles .style-pill').forEach((pill) => {
-      pill.addEventListener('click', () => {
-        selectedMagicStyle = pill.dataset.style;
-        document.querySelectorAll('#magic-styles .style-pill').forEach((p) =>
-          p.classList.toggle('is-selected', p === pill)
-        );
-      });
-    });
-
-    document.getElementById('btn-run-magic').addEventListener('click', runMagicMakeover);
-    document.getElementById('btn-toggle-ai-mode').addEventListener('click', () => {
-      const ch = allCharacters.find((c) => c.id === activeRemoteId);
-      if (!ch || !ch.aiFigurineUrl) return;
-      patchActiveChar({ displayMode: ch.displayMode === 'ai' ? 'puppet' : 'ai' });
-    });
-
-    document.getElementById('btn-send-phrase').addEventListener('click', () => {
-      const input = document.getElementById('custom-phrase');
-      const text = input.value.trim();
-      if (!text || !activeRemoteId) return;
-      fetch(`/api/characters/${encodeURIComponent(activeRemoteId)}/action`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'say', text }),
-      });
-      input.value = '';
-    });
-
-    document.getElementById('btn-trigger-sleigh').addEventListener('click', () => {
-      fetch('/api/stage/event', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ event: 'sleigh' }),
-      });
-    });
-
-    document.getElementById('btn-add-another').addEventListener('click', openCreateView);
   }
 
-  function renderPhraseButtons() {
-    const el = document.getElementById('remote-phrases');
+  async function trigger3dModel() {
+    if (!activeCharId) return;
+    showStatus('play-status', '🧊 Sculpting your 360° 3D Clay Figurine (~25–45s)... you can keep playing while it sculpts!', false);
+    try {
+      const res = await fetch(`/api/characters/${encodeURIComponent(activeCharId)}/model-3d?village=${encodeURIComponent(villageSlug)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ village: villageSlug }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || '3D sculpting failed');
+      upsertChar(data.character);
+      renderPlayView(data.character);
+      showStatus('play-status', '🧊 Your 3D Clay Toy is ready! Drag it with your finger to spin 360°!', false);
+    } catch (err) {
+      showStatus('play-status', err.message, true);
+    }
+  }
+
+  function sendAction(action, text) {
+    if (!activeCharId) return;
+    fetch(`/api/characters/${encodeURIComponent(activeCharId)}/action?village=${encodeURIComponent(villageSlug)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ village: villageSlug, action, text }),
+    }).catch(() => {});
+  }
+
+  function renderPhrases() {
+    const el = document.getElementById('play-phrases');
     el.innerHTML = '';
     for (const phrase of catalog.phrases) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'phrase-btn';
-      btn.textContent = phrase;
-      btn.addEventListener('click', () => {
-        if (!activeRemoteId) return;
-        fetch(`/api/characters/${encodeURIComponent(activeRemoteId)}/action`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'say', text: phrase }),
-        });
-      });
-      el.appendChild(btn);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'phrase-btn';
+      b.textContent = phrase;
+      b.onclick = () => sendAction('say', phrase);
+      el.appendChild(b);
     }
   }
 
+  // =========================================================================
+  // WebSocket Live Sync & Event Wiring
+  // =========================================================================
   function connectWs() {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${proto}//${location.host}/ws`);
+    const ws = new WebSocket(`${proto}//${location.host}/ws?village=${encodeURIComponent(villageSlug)}`);
     ws.onmessage = (e) => {
       try {
         const msg = JSON.parse(e.data);
-        if (msg.type === 'ai:status') {
-          aiStatus = msg.ai;
-          if (activeRemoteId) {
-            const ch = allCharacters.find((c) => c.id === activeRemoteId);
-            if (ch) renderRemoteView(ch);
-          }
-        }
         if (msg.type === 'character:updated' && msg.character) {
           upsertChar(msg.character);
-          if (activeRemoteId === msg.character.id) renderRemoteView(msg.character);
+          if (activeCharId === msg.character.id && activeTab === 'play') {
+            renderPlayView(msg.character);
+          }
         }
         if (msg.type === 'character:removed') {
           allCharacters = allCharacters.filter((c) => c.id !== msg.id);
-          if (activeRemoteId === msg.id) openCreateView();
-          else renderKidSwitcher();
+          if (activeCharId === msg.id) {
+            activeCharId = null;
+            switchTab('studio');
+          } else {
+            renderKidSwitcher();
+          }
         }
       } catch (_) {}
     };
     ws.onclose = () => setTimeout(connectWs, 3000);
   }
 
+  function wireEvents() {
+    document.querySelectorAll('.pocket-tab').forEach((btn) => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    document.getElementById('btn-pick-photo').addEventListener('click', () => {
+      document.getElementById('input-photo').click();
+    });
+
+    document.getElementById('btn-pick-video').addEventListener('click', () => {
+      document.getElementById('input-video').click();
+    });
+
+    document.getElementById('input-photo').addEventListener('change', (e) => {
+      const files = [...(e.target.files || [])];
+      for (const f of files) {
+        if (draft.photoItems.length >= 3) break;
+        draft.photoItems.push({ file: f, url: URL.createObjectURL(f) });
+      }
+      e.target.value = '';
+      renderPhotoThumbs();
+      showStatus('studio-status', '');
+    });
+
+    document.getElementById('input-video').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      draft.videoFile = file;
+      draft.posterBlob = await extractVideoPoster(file);
+      e.target.value = '';
+      renderPhotoThumbs();
+      showStatus('studio-status', '🎥 Video added! Nano Banana 3 will sculpt your character from it!', false);
+    });
+
+    document.getElementById('btn-forge-char').addEventListener('click', forgeNewCharacter);
+
+    document.querySelectorAll('.remote-action-btn').forEach((btn) => {
+      btn.addEventListener('click', () => sendAction(btn.dataset.action));
+    });
+
+    document.getElementById('btn-send-phrase').addEventListener('click', () => {
+      const inp = document.getElementById('custom-phrase');
+      const text = inp.value.trim();
+      if (!text) return;
+      sendAction('say', text);
+      inp.value = '';
+    });
+
+    document.getElementById('btn-add-another').addEventListener('click', () => switchTab('studio'));
+
+    document.getElementById('btn-world-sleigh').addEventListener('click', () => {
+      fetch(`/api/stage/event?village=${encodeURIComponent(villageSlug)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ village: villageSlug, event: 'sleigh' }),
+      });
+    });
+
+    document.getElementById('btn-world-jam').addEventListener('click', () => {
+      fetch(`/api/stage/event?village=${encodeURIComponent(villageSlug)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ village: villageSlug, event: 'opry-jam' }),
+      });
+    });
+
+    document.getElementById('btn-new-family').addEventListener('click', async () => {
+      const name = document.getElementById('new-family-name').value.trim();
+      if (!name) return;
+      const res = await fetch('/api/villages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+      });
+      const data = await res.json();
+      if (data.tvUrl) {
+        document.getElementById('new-family-link').innerHTML =
+          `✨ Ready! Open <a href="${data.joinUrl}" style="color:#fff7e8;text-decoration:underline">${data.joinUrl}</a>`;
+      }
+    });
+  }
+
   async function init() {
-    wireControls();
-    const res = await fetch('/api/state');
+    wireEvents();
+    const res = await fetch(`/api/state?village=${encodeURIComponent(villageSlug)}`);
     const data = await res.json();
     catalog = data.catalog;
-    aiStatus = data.ai;
     allCharacters = data.state.characters || [];
 
-    const bindCreatePickers = () => {
-      renderOutfitGrid('create-outfits', draft.outfitId, (id) => {
-        draft.outfitId = id;
-        bindCreatePickers();
-        renderCreatePreview();
-      });
-      renderHatGrid('create-hats', draft.hatId, (id) => {
-        draft.hatId = id;
-        bindCreatePickers();
-        renderCreatePreview();
-      });
-      renderZoneRow('create-zones', draft.zone, (id) => {
-        draft.zone = id;
-        bindCreatePickers();
-      });
-    };
-    bindCreatePickers();
-    renderPhraseButtons();
-    renderCreatePreview();
+    document.getElementById('booth-party-title').textContent = `🎸 ${data.state.partyTitle}`;
+    document.getElementById('booth-party-sub').textContent = `${data.state.partySubtitle} • Become a Real 1960s Character!`;
+    document.getElementById('link-full-tv').href =
+      villageSlug === 'langtry-and-friends' ? '/' : `/v/${encodeURIComponent(villageSlug)}`;
 
-    // If they already added a kid from this phone, show the switcher (and stay ready or open latest)
+    renderStudioPickers();
+    renderPhrases();
+
     const existingMine = myKidIds.filter((id) => allCharacters.some((c) => c.id === id));
     if (existingMine.length) {
-      openRemoteFor(existingMine[existingMine.length - 1]);
+      activeCharId = existingMine[existingMine.length - 1];
+      switchTab('play');
     } else {
       renderKidSwitcher();
     }
@@ -672,5 +701,5 @@
     connectWs();
   }
 
-  init().catch((err) => console.error('Booth init failed:', err));
+  init().catch((err) => console.error('Studio init failed:', err));
 })();

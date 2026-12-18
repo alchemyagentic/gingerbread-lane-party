@@ -1,63 +1,59 @@
 body.join-page {
   min-height: 100vh;
-  background:
-    radial-gradient(circle at 50% 0%, #274469 0%, #142238 48%, #0f1726 100%);
+  background: radial-gradient(circle at 50% 0%, #274469 0%, #142238 48%, #0b1220 100%);
   color: var(--ink-brown);
-  padding: 14px 12px 44px;
+  padding: 10px 10px 84px;
 }
 
 .join-shell {
-  width: min(540px, 100%);
+  width: min(560px, 100%);
   margin: 0 auto;
 }
 
-/* Cozy vintage storybook top banner */
 .join-header {
   text-align: center;
   color: var(--cream);
-  padding: 8px 6px 14px;
+  padding: 6px 4px 10px;
 }
 
 .join-header h1 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(26px, 6vw, 34px);
+  font-size: clamp(23px, 5.5vw, 31px);
   font-weight: 900;
   color: var(--brass-light);
   text-shadow: 0 3px 12px rgba(0, 0, 0, 0.45);
 }
 
 .join-header p {
-  margin: 4px 0 0;
-  font-size: 14.5px;
+  margin: 3px 0 0;
+  font-size: 13.5px;
   color: rgba(255, 247, 232, 0.88);
 }
 
-/* Saved kids switcher strip (great for parents with multiple kids on 1 phone!) */
+/* Saved kids switcher strip */
 .kid-switcher {
   display: flex;
-  gap: 8px;
+  gap: 7px;
   overflow-x: auto;
-  padding: 4px 2px 12px;
+  padding: 2px 2px 10px;
   scrollbar-width: none;
 }
 
-.kid-switcher::-webkit-scrollbar {
-  display: none;
-}
+.kid-switcher::-webkit-scrollbar { display: none; }
 
 .kid-chip {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 7px 14px;
+  padding: 6px 13px;
   border-radius: 999px;
   background: rgba(255, 247, 232, 0.14);
   border: 2px solid rgba(255, 226, 145, 0.42);
   color: var(--cream);
   font-weight: 600;
-  font-size: 13.5px;
+  font-size: 13px;
   cursor: pointer;
 }
 
@@ -67,10 +63,10 @@ body.join-page {
   border-color: var(--brass-gold);
 }
 
-/* Main parchment card with subtle candy-cane top accent */
+/* Main storybook workshop card */
 .workshop-card {
   position: relative;
-  border-radius: 26px;
+  border-radius: 24px;
   background: linear-gradient(180deg, #fffaf0 0%, var(--parchment) 100%);
   border: 3px solid var(--brass-deep);
   box-shadow: 0 18px 46px rgba(0, 0, 0, 0.48), inset 0 1px 0 #fff;
@@ -94,43 +90,149 @@ body.join-page {
 }
 
 .card-body {
-  padding: 18px 18px 22px;
+  padding: 16px 16px 20px;
 }
 
-/* Live animated puppet stage preview */
-.preview-stage {
+.view-panel.is-hidden {
+  display: none;
+}
+
+/* Embedded Live World Explorer right inside the phone! */
+.world-embed-wrap {
+  width: 100%;
+  height: min(68vh, 520px);
+  border-radius: 18px;
+  overflow: hidden;
+  border: 2.5px solid var(--brass-deep);
+  background: #101b2e;
+  box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.45);
+}
+
+.world-embed-frame {
+  width: 100%;
+  height: 100%;
+  border: none;
+  display: block;
+}
+
+/* Character Showcase Stage in Remote/Wardrobe */
+.hero-stage {
   position: relative;
-  height: 272px;
+  min-height: 270px;
   border-radius: 20px;
   background:
-    linear-gradient(180deg, rgba(16, 28, 48, 0.22) 0%, rgba(16, 28, 48, 0.06) 65%, rgba(255, 250, 242, 0.18) 100%),
-    url('/assets/scenes/village.jpg') center 62% / cover no-repeat;
+    linear-gradient(180deg, rgba(16, 28, 48, 0.25) 0%, rgba(16, 28, 48, 0.1) 65%, rgba(255, 250, 242, 0.14) 100%),
+    url('/assets/scenes/nashville.jpg') center 62% / cover no-repeat;
   border: 2.5px solid var(--brass-deep);
   display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding-bottom: 22px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 14px 12px 16px;
   overflow: hidden;
-  box-shadow: inset 0 0 28px rgba(10, 14, 28, 0.38);
 }
 
-.preview-placeholder {
+.hero-stage-badge {
   position: absolute;
   top: 10px;
   left: 10px;
   padding: 4px 11px;
   border-radius: 999px;
-  background: rgba(255, 247, 232, 0.92);
+  background: rgba(255, 247, 232, 0.94);
   border: 1.5px solid var(--brass-deep);
   font-size: 11.5px;
   font-weight: 700;
   color: var(--ink-brown);
-  white-space: nowrap;
-  z-index: 8;
+  z-index: 5;
+}
+
+.hero-main-img {
+  max-height: 225px;
+  max-width: 82%;
+  object-fit: contain;
+  filter: drop-shadow(0 8px 14px rgba(10, 14, 28, 0.52));
+  animation: puppetIdle 2.5s steps(8, end) infinite;
+}
+
+.pose-strip-phone {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.pose-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 68px;
+  padding: 5px;
+  border-radius: 14px;
+  border: 2px solid #cbb18a;
+  background: #fffdf8;
+  cursor: pointer;
+}
+
+.pose-btn.is-active {
+  border-color: var(--holly-red);
+  background: #fff4dd;
+}
+
+.pose-btn img {
+  width: 48px;
+  height: 58px;
+  object-fit: contain;
+}
+
+.pose-btn span {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+/* Photo Reference Strip in Studio */
+.photo-thumbs {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+.photo-thumb-item {
+  position: relative;
+  width: 78px;
+  height: 78px;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 2.5px solid var(--brass-deep);
+  background: #1c2d48;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.16);
+}
+
+.photo-thumb-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.photo-thumb-del {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(135, 28, 25, 0.9);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .section-block {
-  margin-top: 16px;
+  margin-top: 15px;
 }
 
 .section-label {
@@ -139,29 +241,28 @@ body.join-page {
   justify-content: space-between;
   margin: 0 0 8px;
   font-family: var(--font-display);
-  font-size: 17px;
+  font-size: 16.5px;
   font-weight: 800;
   color: var(--holly-red-dark);
 }
 
 .section-label small {
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--ink-soft);
 }
 
 .field-input {
   width: 100%;
-  padding: 12px 15px;
+  padding: 11px 14px;
   border-radius: 14px;
   border: 2.5px solid #c9ac82;
   background: #fffdf8;
   color: var(--ink-brown);
-  font-size: 16px;
+  font-size: 15.5px;
   font-weight: 600;
   outline: none;
-  transition: border-color 0.15s ease;
 }
 
 .field-input:focus {
@@ -171,151 +272,119 @@ body.join-page {
 .capture-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-
-.capture-btn {
-  width: 100%;
-  padding: 13px 12px;
-  font-size: 15px;
-}
-
-.hidden-input {
-  display: none;
-}
-
-/* Inline Video Camera Recorder Booth */
-.recorder-box {
-  margin-top: 12px;
-  padding: 14px;
-  border-radius: 18px;
-  background: #1a2840;
-  border: 2.5px solid var(--brass-gold);
-  text-align: center;
-  color: var(--cream);
-}
-
-.recorder-box.is-hidden {
-  display: none;
-}
-
-.recorder-video {
-  width: 190px;
-  height: 190px;
-  border-radius: 50%;
-  object-fit: cover;
-  transform: scaleX(-1);
-  border: 4px solid var(--cream);
-  background: #0d1524;
-  display: block;
-  margin: 0 auto 10px;
-}
-
-.recorder-status {
-  font-weight: 700;
-  font-size: 15px;
-  color: var(--brass-light);
-  margin-bottom: 10px;
-}
-
-/* Face framing sliders */
-.crop-panel {
-  margin-top: 12px;
-  padding: 12px 14px;
-  border-radius: 16px;
-  background: rgba(255, 253, 248, 0.78);
-  border: 1.5px solid #d7be98;
-}
-
-.crop-panel.is-hidden {
-  display: none;
-}
-
-.slider-row {
-  display: grid;
-  grid-template-columns: 74px 1fr;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 7px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ink-soft);
-}
-
-.slider-row input[type='range'] {
-  width: 100%;
-  accent-color: var(--holly-red);
-}
-
-.toggle-check {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13.5px;
-  font-weight: 600;
-  cursor: pointer;
-  margin-top: 4px;
-}
-
-/* Tactile Costume & Hat Picker Grids */
-.picker-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
   gap: 9px;
 }
 
+.hidden-input { display: none; }
+
+/* Style Cards */
+.style-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.style-tile {
+  padding: 9px 7px;
+  border-radius: 14px;
+  border: 2.5px solid #d5ba90;
+  background: rgba(255, 253, 248, 0.88);
+  text-align: center;
+  cursor: pointer;
+}
+
+.style-tile.is-selected {
+  border-color: var(--holly-red);
+  background: #fff5df;
+  box-shadow: 0 0 0 3px rgba(185, 43, 39, 0.18);
+}
+
+.style-tile strong {
+  display: block;
+  font-size: 12.5px;
+  color: var(--ink-brown);
+  line-height: 1.2;
+}
+
+.style-tile span {
+  display: block;
+  font-size: 10.5px;
+  color: var(--ink-soft);
+  margin-top: 3px;
+  line-height: 1.2;
+}
+
+/* Wardrobe & Prop Pickers */
+.picker-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
 .picker-tile {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  padding: 9px 6px 8px;
+  gap: 4px;
+  padding: 10px 6px 9px;
   border-radius: 16px;
   border: 2.5px solid #d5ba90;
-  background: rgba(255, 253, 248, 0.85);
+  background: rgba(255, 253, 248, 0.88);
   cursor: pointer;
-  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
   text-align: center;
-}
-
-.picker-tile:hover {
-  transform: translateY(-2px);
 }
 
 .picker-tile.is-selected {
   border-color: var(--holly-red);
   background: #fff5df;
-  box-shadow: 0 0 0 3px rgba(185, 43, 39, 0.2), 0 6px 14px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 0 0 3px rgba(185, 43, 39, 0.2);
 }
 
-.picker-tile img {
-  width: 62px;
-  height: 62px;
-  object-fit: contain;
-  display: block;
+.picker-tile .tile-emoji {
+  font-size: 26px;
+  line-height: 1;
 }
 
-.picker-tile span {
+.picker-tile .tile-name {
   font-size: 12px;
   font-weight: 700;
   color: var(--ink-brown);
   line-height: 1.15;
 }
 
+.picker-tile .tile-badge {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--pine-green);
+}
+
+.closet-tag {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--pine-green);
+  color: var(--cream);
+  font-size: 9px;
+  font-weight: 700;
+}
+
 .zone-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: 6px;
 }
 
 .zone-pill {
-  padding: 8px 12px;
+  padding: 7px 11px;
   border-radius: 999px;
   border: 2px solid #cbb18a;
   background: #fffdf8;
   color: var(--ink-brown);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -326,135 +395,175 @@ body.join-page {
   color: var(--cream);
 }
 
-/* Live Kid Remote Control View */
-.view-panel.is-hidden {
-  display: none;
+/* Magical Crafting Progress Card */
+.forge-progress {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #213756 0%, #14233a 100%);
+  border: 2.5px solid var(--brass-gold);
+  color: var(--cream);
+  text-align: center;
 }
 
+.forge-progress.is-hidden { display: none; }
+
+.forge-spinner {
+  font-size: 32px;
+  display: inline-block;
+  animation: puppetSpin 1.4s ease-in-out infinite;
+}
+
+/* Remote Action Grid */
 .remote-actions-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 9px;
+  gap: 8px;
 }
 
 .remote-action-btn {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 12px 6px;
-  border-radius: 18px;
-  font-size: 13px;
+  gap: 3px;
+  padding: 11px 6px;
+  border-radius: 16px;
+  font-size: 12.5px;
 }
 
 .remote-action-btn .emoji {
-  font-size: 22px;
+  font-size: 21px;
   line-height: 1;
+}
+
+/* Living Video & 3D Toy Showcase Cards on Phone */
+.magic-showcase-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.magic-box {
+  padding: 12px;
+  border-radius: 18px;
+  background: linear-gradient(145deg, #203452 0%, #132136 100%);
+  border: 2px solid var(--brass-gold);
+  color: var(--cream);
+  text-align: center;
+}
+
+.magic-box h4 {
+  margin: 0 0 6px;
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  color: var(--brass-light);
+}
+
+.magic-media-slot {
+  margin: 8px 0;
+  border-radius: 14px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.magic-media-slot video {
+  width: 100%;
+  display: block;
+  border-radius: 12px;
+}
+
+.magic-media-slot model-viewer {
+  width: 100%;
+  height: 175px;
+  display: block;
 }
 
 .phrase-grid {
   display: flex;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: 6px;
 }
 
 .phrase-btn {
-  padding: 7px 12px;
+  padding: 7px 11px;
   border-radius: 999px;
   border: 2px solid #cbb18a;
   background: #fffdf8;
   color: var(--ink-brown);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.phrase-btn:active {
-  background: var(--brass-light);
-}
-
-/* AI Magic Makeover Box */
-.magic-card {
-  margin-top: 16px;
-  padding: 14px 16px;
-  border-radius: 20px;
-  background: linear-gradient(135deg, #213756 0%, #15253d 100%);
-  border: 2.5px solid var(--brass-gold);
-  color: var(--cream);
-  box-shadow: 0 10px 24px rgba(10, 16, 30, 0.28);
-}
-
-.magic-card h3 {
-  margin: 0 0 6px;
-  font-family: var(--font-display);
-  font-size: 18px;
-  color: var(--brass-light);
-}
-
-.magic-card p {
-  margin: 0 0 12px;
-  font-size: 13px;
-  color: rgba(255, 247, 232, 0.88);
-  line-height: 1.4;
-}
-
-.style-pills {
-  display: flex;
-  gap: 6px;
-  margin-bottom: 12px;
-  flex-wrap: wrap;
-}
-
-.style-pill {
-  padding: 6px 11px;
-  border-radius: 999px;
-  border: 1.5px solid rgba(255, 226, 145, 0.45);
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--cream);
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
-}
-
-.style-pill.is-selected {
-  background: var(--brass-gold);
-  color: var(--ink-brown);
-  border-color: var(--brass-light);
 }
 
 .status-banner {
   margin-top: 10px;
   padding: 10px 14px;
   border-radius: 14px;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
   display: none;
 }
 
-.status-banner.is-show {
-  display: block;
+.status-banner.is-show { display: block; }
+.status-banner.is-error { background: #fde7e6; color: var(--holly-red-dark); border: 1.5px solid #e7a5a3; }
+.status-banner.is-ok { background: #e3f5eb; color: var(--pine-dark); border: 1.5px solid #96cfa9; }
+
+/* Fixed Bottom Pocket Tab Navigation (Studio | Live World | Play) */
+.pocket-tabs {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 60;
+  display: flex;
+  justify-content: center;
+  padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+  background: rgba(15, 22, 36, 0.94);
+  backdrop-filter: blur(12px);
+  border-top: 2px solid rgba(230, 179, 74, 0.55);
 }
 
-.status-banner.is-error {
-  background: #fde7e6;
-  color: var(--holly-red-dark);
-  border: 1.5px solid #e7a5a3;
+.pocket-tabs-inner {
+  width: min(560px, 100%);
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
 }
 
-.status-banner.is-ok {
-  background: #e3f5eb;
-  color: var(--pine-dark);
-  border: 1.5px solid #96cfa9;
+.pocket-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 7px 6px;
+  border-radius: 14px;
+  border: 1.5px solid transparent;
+  background: transparent;
+  color: rgba(255, 247, 232, 0.78);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
 }
 
-.footer-links {
-  margin-top: 16px;
+.pocket-tab .tab-ico { font-size: 19px; line-height: 1; }
+
+.pocket-tab.is-active {
+  background: linear-gradient(180deg, var(--brass-light), var(--brass-gold));
+  color: var(--ink-brown);
+  border-color: #fff3cc;
+}
+
+/* Create Family Village Card */
+.family-promo {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: rgba(255, 247, 232, 0.1);
+  border: 1.5px solid rgba(255, 226, 145, 0.35);
+  color: var(--cream);
   text-align: center;
   font-size: 13px;
 }
 
-.footer-links a {
-  color: var(--brass-light);
-  font-weight: 600;
-  text-decoration: none;
-}
+.family-promo strong { color: var(--brass-light); }
