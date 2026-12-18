@@ -400,9 +400,10 @@
     stylesEl.innerHTML = '';
     for (const s of catalog.styles) {
       const isFresh = Boolean(s.badge && s.badge.includes('Fresh'));
+      const isAlchemy = Boolean(s.featured || s.id === 'alchemy-agentic');
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = `style-tile${isFresh ? ' is-fresh' : ''}${draft.styleId === s.id ? ' is-selected' : ''}`;
+      b.className = `style-tile${isAlchemy ? ' is-alchemy' : isFresh ? ' is-fresh' : ''}${draft.styleId === s.id ? ' is-selected' : ''}`;
       b.innerHTML = `
         <div class="style-pill-badge">${s.badge || 'Classic'}</div>
         <strong>${s.emoji || '✨'} ${s.name}</strong>
@@ -668,6 +669,11 @@
     if (!char || !catalog) return;
     const isPet = char.subjectType === 'pet';
     document.getElementById('play-kid-name').textContent = `${isPet ? '🐾 ' : ''}${char.name}`;
+    const heroStage = document.getElementById('play-hero-stage');
+    if (heroStage) {
+      const stageImg = char.styleId === 'alchemy-agentic' ? '/assets/scenes/alchemy-workshop.jpg' : '/assets/scenes/nashville.jpg';
+      heroStage.style.backgroundImage = `linear-gradient(180deg, rgba(16, 28, 48, 0.22) 0%, rgba(16, 28, 48, 0.08) 65%, rgba(255, 250, 242, 0.12) 100%), url('${stageImg}')`;
+    }
     const heroImg = document.getElementById('play-hero-img');
     heroImg.src = (char.frames && char.frames.idle) || char.heroUrl;
 
@@ -806,7 +812,7 @@
     for (const v of vibes) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = `reel-vibe-btn${selectedReelVibe === v.id ? ' is-selected' : ''}`;
+      b.className = `reel-vibe-btn${v.featured ? ' is-featured' : ''}${selectedReelVibe === v.id ? ' is-selected' : ''}`;
       b.innerHTML = `<strong>${v.emoji} ${v.name}</strong><small>${v.desc}</small>`;
       b.onclick = () => {
         selectedReelVibe = v.id;
@@ -885,9 +891,10 @@
     const activeStyle = char.styleId || 'mix';
     for (const s of catalog.styles) {
       const isFresh = Boolean(s.badge && s.badge.includes('Fresh'));
+      const isAlchemy = Boolean(s.featured || s.id === 'alchemy-agentic');
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = `style-tile${isFresh ? ' is-fresh' : ''}${activeStyle === s.id ? ' is-selected' : ''}`;
+      b.className = `style-tile${isAlchemy ? ' is-alchemy' : isFresh ? ' is-fresh' : ''}${activeStyle === s.id ? ' is-selected' : ''}`;
       b.innerHTML = `
         <div class="style-pill-badge">${s.badge || 'Classic'}</div>
         <strong>${s.emoji || '✨'} ${s.name}</strong>

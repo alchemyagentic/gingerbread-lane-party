@@ -203,8 +203,9 @@
             if (c.livingVideoUrl) dlBtns.push(`<a href="${esc(c.livingVideoUrl)}" download="${esc(safeFile)}-living.mp4" class="btn-festive btn-pine">⬇️ TV Movie</a>`);
             if (c.model3dUrl) dlBtns.push(`<a href="${esc(c.model3dUrl)}" download="${esc(safeFile)}.glb" class="btn-festive btn-brass">⬇️ 3D Model</a>`);
 
+            const stageBg = c.styleId === 'alchemy-agentic' ? '/assets/scenes/alchemy-workshop.jpg' : '/assets/scenes/nashville.jpg';
             card.innerHTML = `
-              <div class="cast-stage"><img src="${esc((c.frames && c.frames.idle) || c.heroUrl)}" alt="${esc(c.name)}" /></div>
+              <div class="cast-stage" style="background-image: linear-gradient(180deg, rgba(16,28,48,0.18), rgba(16,28,48,0.1)), url('${stageBg}')"><img src="${esc((c.frames && c.frames.idle) || c.heroUrl)}" alt="${esc(c.name)}" /></div>
               <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap">
                 <h3 class="cast-name">${c.subjectType === 'pet' ? '🐾 ' : ''}${esc(c.name)}</h3>
                 ${styleObj ? `<small style="font-weight:700;color:var(--pine-dark)">${esc(styleObj.emoji || '✨')} ${esc(styleObj.name)}</small>` : ''}

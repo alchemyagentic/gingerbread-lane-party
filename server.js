@@ -348,6 +348,7 @@ app.post(
           slug,
           charId: id,
           subjectType,
+          styleId,
           heroPngBuf,
           audioBuf: voiceFile.buffer,
           audioMime: voiceFile.mimetype || 'audio/wav',
@@ -414,7 +415,7 @@ async function generateSpriteSheetInBackground({ slug, charId, subjectType, outf
   }
 }
 
-async function generateTalkingVideoInBackground({ slug, charId, subjectType, heroPngBuf, audioBuf, audioMime }) {
+async function generateTalkingVideoInBackground({ slug, charId, subjectType, styleId = 'mix', heroPngBuf, audioBuf, audioMime }) {
   const { uploads } = store.getVillageDir(slug);
   const mediaPrefix = `/media/${slug}`;
   try {
@@ -423,6 +424,7 @@ async function generateTalkingVideoInBackground({ slug, charId, subjectType, her
       audioBuffer: audioBuf,
       audioMime,
       subjectType,
+      styleId,
     });
     const vName = `talking-${charId}-${Date.now().toString(36)}.mp4`;
     fs.writeFileSync(path.join(uploads, vName), mp4Buf);
@@ -668,11 +670,15 @@ app.post('/api/characters/:id/social-reel', upload.single('audio'), async (req, 
     store.updateCharacter(slug, char.id, { voiceAudioUrl, socialReelStatus: 'generating' });
     broadcastToVillage(slug, { type: 'character:updated', character: store.getCharacter(slug, char.id) });
 
-    // Pick backdrop (use vibe's signature scene, or custom district image if character stands in a custom district)
-    let backdropPath = path.join(__dirname, 'public', 'assets', 'scenes', `${vibe.backdrop || 'nashville'}.jpg`);
+    // Pick backdrop (Alchemy Lakeside Macro always uses the blue-hour walnut workbench; Alchemy talking-story defaults to workshop too!)
+    const defaultSceneName =
+      vibe.id === 'talking-story' && (char.styleId || 'mix') === 'alchemy-agentic'
+        ? 'alchemy-workshop'
+        : vibe.backdrop || 'nashville';
+    let backdropPath = path.join(__dirname, 'public', 'assets', 'scenes', `${defaultSceneName}.jpg`);
     const districts = catalog.getDistrictsForVillage(village);
     const charDistrict = districts.find((d) => d.id === char.districtId);
-    if (charDistrict && !charDistrict.builtin && charDistrict.image.startsWith(`/media/${slug}/`)) {
+    if (vibe.id !== 'alchemy-macro' && charDistrict && !charDistrict.builtin && charDistrict.image.startsWith(`/media/${slug}/`)) {
       const customBg = path.join(uploads, path.basename(charDistrict.image));
       if (fs.existsSync(customBg)) backdropPath = customBg;
     }
@@ -750,6 +756,7 @@ app.post('/api/characters/:id/talking-video', upload.single('audio'), async (req
       audioBuffer: req.file.buffer,
       audioMime: req.file.mimetype || 'audio/wav',
       subjectType: char.subjectType || 'person',
+      styleId: char.styleId || 'mix',
     });
 
     const vName = `talking-${char.id}-${Date.now().toString(36)}.mp4`;
