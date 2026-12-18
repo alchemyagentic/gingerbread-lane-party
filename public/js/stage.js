@@ -279,17 +279,26 @@
           <button id="hotspot-sled" class="hotspot" type="button"><span class="hotspot-tip">🛷 Snow Sledding Whoosh!</span></button>
           <button id="hotspot-barn" class="hotspot" type="button"><span class="hotspot-tip">🦌 Ring the Reindeer Bells!</span></button>
         `;
-      } else if (d.id === 'alchemy-workshop') {
+      } else if (d.id === 'hoboken') {
         panel.innerHTML = `
-          <div class="glow-spot" style="left:8%;top:12%;width:28%;height:34%;background:radial-gradient(circle, rgba(255,198,105,0.34) 0%, rgba(255,165,65,0) 70%);animation:warmPulse 3.4s ease-in-out infinite alternate;"></div>
-          <button class="hotspot" style="left:6%;top:8%;width:28%;height:42%" type="button">
-            <span class="hotspot-tip">⚗️ Alchemy Agentic Lakeside Workshop</span>
+          <div class="glow-spot" style="left:62%;top:22%;width:32%;height:34%;background:radial-gradient(circle, rgba(255,210,120,0.28) 0%, rgba(120,210,160,0) 72%);animation:warmPulse 2.8s ease-in-out infinite alternate;"></div>
+          <button class="hotspot" style="left:16%;top:36%;width:34%;height:32%" type="button">
+            <span class="hotspot-tip">🏘️ Washington Street Holiday Lights!</span>
+          </button>
+          <button class="hotspot" style="left:60%;top:26%;width:34%;height:36%" type="button">
+            <span class="hotspot-tip">🗽 Twinkle the Hudson River Skyline!</span>
           </button>
         `;
-        panel.querySelector('.hotspot').addEventListener('click', () => {
+        const spots = panel.querySelectorAll('.hotspot');
+        spots[0].addEventListener('click', () => {
+          window.HolidayAudio.playArrival();
+          spawnSparkleBurst(34, 52, 26, ['#ffe291', '#ff6961', '#77dd77', '#fff7e8']);
+          showBanner('🏘️ Merry Christmas from Washington Street, Hoboken NJ! 🥐🎄', 3400);
+        });
+        spots[1].addEventListener('click', () => {
           window.HolidayAudio.playTreeSparkle();
-          spawnSparkleBurst(22, 34, 24, ['#ffe291', '#4db6ac', '#fff7e8']);
-          showBanner('⚗️ Welcome to the Alchemy Agentic 1:12 Lakeside Workshop! ✨', 3200);
+          spawnSparkleBurst(76, 42, 30, ['#ffe291', '#77dd77', '#ff6961', '#80d8ff']);
+          showBanner('🗽 The Hudson Skyline is sparkling across from Hoboken! ✨', 3400);
         });
       } else {
         // Custom dynamically generated Nano Banana 3 district!
