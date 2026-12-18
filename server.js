@@ -31,22 +31,20 @@ app.use(
   })
 );
 
-// Serve per-village uploaded & AI-generated media (PNGs, MP4s, GLBs)
+// Serve per-village uploaded & AI-generated media (PNGs, JPGs, MP4s, WAVs, GLBs)
 app.get('/media/:slug/:filename', (req, res) => {
   const { uploads } = store.getVillageDir(req.params.slug);
   const safeName = path.basename(req.params.filename);
   const fullPath = path.join(uploads, safeName);
   if (!fs.existsSync(fullPath)) return res.status(404).end();
-  if (safeName.endsWith('.glb')) {
-    res.setHeader('Content-Type', 'model/gltf-binary');
-  }
+  if (safeName.endsWith('.glb')) res.setHeader('Content-Type', 'model/gltf-binary');
   res.setHeader('Cache-Control', 'public, max-age=604800');
   res.sendFile(fullPath);
 });
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 30 * 1024 * 1024 },
+  limits: { fileSize: 35 * 1024 * 1024 },
 });
 
 const server = http.createServer(app);
@@ -72,10 +70,13 @@ wss.on('connection', (ws, req) => {
     ws.isAlive = true;
   });
 
+  const village = store.getVillage(slug);
   ws.send(
     JSON.stringify({
       type: 'state:sync',
-      state: store.getVillage(slug),
+      state: village,
+      districts: catalog.getDistrictsForVillage(village),
+      zones: catalog.getAllZonesForVillage(village),
       ai: engine.getEngineStatus(),
     })
   );
@@ -104,30 +105,25 @@ function resolveSlug(req) {
   return store.sanitizeSlug(req.params.slug || req.query.village || req.body?.village || store.DEFAULT_SLUG);
 }
 
-// Health check
 app.get('/health', (_req, res) => {
+  const flagship = store.getVillage(store.DEFAULT_SLUG);
   res.json({
     ok: true,
     villages: store.listVillages().length,
-    flagshipGuests: store.getVillage(store.DEFAULT_SLUG).characters.length,
+    flagshipGuests: flagship.characters.length,
+    flagshipDistricts: catalog.getDistrictsForVillage(flagship).length,
     ai: engine.getEngineStatus(),
   });
 });
 
-// Clean shareable family village routes (both TV & Phone!)
-app.get('/v/:slug', (_req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'index.html'));
-});
+// Shareable Village Routes (TV, Mobile Studio, and Keepsake Album!)
+app.get('/v/:slug', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
+app.get('/v/:slug/join', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'join.html')));
+app.get('/v/:slug/keepsake', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'keepsake.html')));
+app.get('/join', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'join.html')));
+app.get('/keepsake', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'keepsake.html')));
 
-app.get('/v/:slug/join', (_req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'join.html'));
-});
-
-app.get('/join', (_req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'join.html'));
-});
-
-// List & create shareable family villages ("make your own family world!")
+// Multi-Family Villages API
 app.get('/api/villages', (_req, res) => {
   res.json({ villages: store.listVillages(), defaultSlug: store.DEFAULT_SLUG });
 });
@@ -141,30 +137,39 @@ app.post('/api/villages', (req, res) => {
     village,
     tvUrl: `${getBaseUrl(req)}/v/${village.slug}`,
     joinUrl: `${getBaseUrl(req)}/v/${village.slug}/join`,
+    keepsakeUrl: `${getBaseUrl(req)}/v/${village.slug}/keepsake`,
   });
 });
 
-// Full village state + catalog + join URL
+// Full Village State + Dynamic Districts + Pet & Person Catalog
 app.get('/api/state', (req, res) => {
   const slug = resolveSlug(req);
+  const village = store.getVillage(slug);
   const baseUrl = getBaseUrl(req);
+  const isDefault = slug === store.DEFAULT_SLUG;
+
   res.json({
-    state: store.getVillage(slug),
+    state: village,
     ai: engine.getEngineStatus(),
-    tvUrl: slug === store.DEFAULT_SLUG ? baseUrl : `${baseUrl}/v/${slug}`,
-    joinUrl: slug === store.DEFAULT_SLUG ? `${baseUrl}/join` : `${baseUrl}/v/${slug}/join`,
+    tvUrl: isDefault ? baseUrl : `${baseUrl}/v/${slug}`,
+    joinUrl: isDefault ? `${baseUrl}/join` : `${baseUrl}/v/${slug}/join`,
+    keepsakeUrl: isDefault ? `${baseUrl}/keepsake` : `${baseUrl}/v/${slug}/keepsake`,
     catalog: {
       outfits: catalog.OUTFITS,
+      petOutfits: catalog.PET_OUTFITS,
       props: catalog.PROPS,
+      petProps: catalog.PET_PROPS,
       styles: catalog.STYLES,
-      districts: catalog.DISTRICTS,
-      zones: catalog.ALL_ZONES,
+      districts: catalog.getDistrictsForVillage(village),
+      zones: catalog.getAllZonesForVillage(village),
       phrases: catalog.QUICK_PHRASES,
+      petPhrases: catalog.PET_PHRASES,
+      voicePrompts: catalog.VOICE_PROMPTS,
     },
   });
 });
 
-// Live QR code SVG pointing to the right village's phone booth
+// Live QR Code SVG
 app.get('/api/qr', async (req, res) => {
   try {
     const slug = resolveSlug(req);
@@ -185,11 +190,7 @@ app.get('/api/qr', async (req, res) => {
 });
 
 /**
- * CREATE A REAL CHARACTER!
- * Accepts 1-3 photos (field `photos`) and/or a video clip (`video`) + `poster`.
- * Runs Nano Banana 3 live (~12s) to sculpt their actual Rankin/Bass x Frosty transparent character,
- * adds them to the village immediately, AND kicks off background 4-Pose Animated Sprite Sheet
- * generation (~12s) so their character upgrades seamlessly into true stop-motion poses!
+ * CREATE A REAL CHARACTER (Person OR Dog/Pet!) + Optional Voice Greeting -> Auto Talking Lip-Sync!
  */
 app.post(
   '/api/characters',
@@ -197,34 +198,39 @@ app.post(
     { name: 'photos', maxCount: 3 },
     { name: 'video', maxCount: 1 },
     { name: 'poster', maxCount: 1 },
+    { name: 'voice', maxCount: 1 },
   ]),
   async (req, res) => {
     const slug = resolveSlug(req);
+    const village = store.getVillage(slug);
     const { uploads } = store.getVillageDir(slug);
     const mediaPrefix = `/media/${slug}`;
 
     try {
-      const name = String(req.body.name || 'Holiday Friend').trim().slice(0, 28) || 'Holiday Friend';
+      const subjectType = req.body.subjectType === 'pet' ? 'pet' : 'person';
+      const name =
+        String(req.body.name || (subjectType === 'pet' ? 'Good Pup' : 'Holiday Friend')).trim().slice(0, 28) ||
+        'Holiday Friend';
       const tagline = String(req.body.tagline || '').trim().slice(0, 48);
       const customNotes = String(req.body.customNotes || '').trim().slice(0, 120);
-      const outfitId = catalog.getOutfit(req.body.outfitId).id;
-      const propId = catalog.getProp(req.body.propId).id;
+      const outfitId = catalog.getOutfit(req.body.outfitId, subjectType).id;
+      const propId = catalog.getProp(req.body.propId, subjectType).id;
       const styleId = catalog.getStyle(req.body.styleId).id;
-      const zone = catalog.getZone(req.body.zone).id;
+      const zone = catalog.getZone(req.body.zone, village).id;
 
       const photoFiles = req.files?.photos || [];
       const videoFile = req.files?.video?.[0] || null;
       const posterFile = req.files?.poster?.[0] || null;
+      const voiceFile = req.files?.voice?.[0] || null;
 
       if (!photoFiles.length && !posterFile) {
-        return res.status(400).json({ error: 'Please take or upload at least one photo (or a video clip) first!' });
+        return res.status(400).json({ error: 'Please snap or upload at least one photo (or video clip) first!' });
       }
 
       const id = uuidv4().slice(0, 10);
       const refPhotoUrls = [];
       const refPhotoBuffers = [];
 
-      // Save oriented reference photos
       const sourceImages = photoFiles.length ? photoFiles : [posterFile];
       for (let i = 0; i < sourceImages.length; i++) {
         const cleanJpg = await sharp(sourceImages[i].buffer)
@@ -238,7 +244,6 @@ app.post(
         refPhotoBuffers.push(cleanJpg);
       }
 
-      // Optional guest-recorded video clip
       let guestVideoUrl = null;
       if (videoFile) {
         const ext = videoFile.mimetype.includes('mp4') ? '.mp4' : videoFile.mimetype.includes('quicktime') ? '.mov' : '.webm';
@@ -247,15 +252,22 @@ app.post(
         guestVideoUrl = `${mediaPrefix}/${vName}`;
       }
 
-      // Forge TRUE Rankin/Bass x Frosty transparent Character via Nano Banana 3!
+      let voiceAudioUrl = null;
+      if (voiceFile) {
+        const aName = `voice-${id}.wav`;
+        fs.writeFileSync(path.join(uploads, aName), voiceFile.buffer);
+        voiceAudioUrl = `${mediaPrefix}/${aName}`;
+      }
+
+      // Stage 1: Forge real full-body RGBA Rankin/Bass x Frosty Character!
       let heroUrl = null;
       let heroFalUrl = null;
       let heroPngBuf = null;
-      let forgeStatus = 'ready';
 
       if (engine.getEngineStatus().falEnabled) {
         const forged = await engine.forgeHeroCharacter({
           refPhotoBuffers,
+          subjectType,
           outfitId,
           propId,
           styleId,
@@ -266,11 +278,9 @@ app.post(
         const heroFname = `char-${id}-${outfitId}.png`;
         fs.writeFileSync(path.join(uploads, heroFname), heroPngBuf);
         heroUrl = `${mediaPrefix}/${heroFname}`;
-        forgeStatus = 'animating'; // Stage 2 sprite sheet will run immediately in background!
       }
 
-      const existingChars = store.getVillage(slug).characters;
-      const pos = catalog.pickPositionInZone(zone, existingChars);
+      const pos = catalog.pickPositionInZone(zone, village, village.characters);
 
       const wardrobe = {};
       if (heroUrl) {
@@ -279,12 +289,13 @@ app.post(
           propId,
           heroUrl,
           frames: { idle: heroUrl },
-          sheetStatus: forgeStatus === 'animating' ? 'generating' : 'none',
+          sheetStatus: heroPngBuf ? 'generating' : 'none',
         };
       }
 
       const character = {
         id,
+        subjectType,
         name,
         tagline,
         customNotes,
@@ -293,20 +304,23 @@ app.post(
         propId,
         refPhotoUrls,
         guestVideoUrl,
+        voiceAudioUrl,
         baseHeroUrl: heroUrl,
         heroUrl,
         frames: heroUrl ? { idle: heroUrl } : null,
         wardrobe,
         livingVideoUrl: null,
-        livingVideoStatus: 'idle', // 'idle' | 'generating' | 'ready' | 'error'
+        livingVideoStatus: voiceFile && heroPngBuf ? 'generating' : 'idle',
+        talkingVideoUrl: null,
+        talkingVideoStatus: voiceFile && heroPngBuf ? 'generating' : 'idle',
         model3dUrl: null,
-        model3dStatus: 'idle', // 'idle' | 'generating' | 'ready' | 'error'
-        sheetStatus: forgeStatus === 'animating' ? 'generating' : 'none',
+        model3dStatus: 'idle',
+        sheetStatus: heroPngBuf ? 'generating' : 'none',
         zone,
         districtId: pos.districtId,
         x: pos.x,
         y: pos.y,
-        scale: 1,
+        scale: subjectType === 'pet' ? 0.78 : 1,
         createdAt: Date.now(),
         updatedAt: Date.now(),
       };
@@ -314,12 +328,23 @@ app.post(
       store.addCharacter(slug, character);
       broadcastToVillage(slug, { type: 'character:added', character });
 
-      // Respond immediately so the character drops onto the TV right away!
       res.status(201).json({ character });
 
-      // Background Stage 2: Forge the 2x2 Animated Stop-Motion Sprite Sheet (idle, wave, dance, snowball)!
+      // Background Stage 2: 4-Pose Animated Stop-Motion Sprite Sheet!
       if (heroPngBuf && engine.getEngineStatus().falEnabled) {
-        generateSpriteSheetInBackground({ slug, charId: id, outfitId, heroPngBuf, heroFalUrl, styleId });
+        generateSpriteSheetInBackground({ slug, charId: id, subjectType, outfitId, heroPngBuf, heroFalUrl, styleId });
+      }
+
+      // Background Stage 3 (if they recorded their voice/bark right in Studio!): Talking Lip-Sync Movie!
+      if (heroPngBuf && voiceFile && engine.getEngineStatus().falEnabled) {
+        generateTalkingVideoInBackground({
+          slug,
+          charId: id,
+          subjectType,
+          heroPngBuf,
+          audioBuf: voiceFile.buffer,
+          audioMime: voiceFile.mimetype || 'audio/wav',
+        });
       }
     } catch (err) {
       console.error('Character creation error:', err);
@@ -328,13 +353,14 @@ app.post(
   }
 );
 
-async function generateSpriteSheetInBackground({ slug, charId, outfitId, heroPngBuf, heroFalUrl, styleId }) {
+async function generateSpriteSheetInBackground({ slug, charId, subjectType, outfitId, heroPngBuf, heroFalUrl, styleId }) {
   const { uploads } = store.getVillageDir(slug);
   const mediaPrefix = `/media/${slug}`;
   try {
     const { frames } = await engine.forgeActionSpriteSheet({
       heroBuffer: heroPngBuf,
       heroFalUrl,
+      subjectType,
       styleId,
     });
 
@@ -364,7 +390,7 @@ async function generateSpriteSheetInBackground({ slug, charId, outfitId, heroPng
     const updated = store.updateCharacter(slug, charId, patch);
     broadcastToVillage(slug, { type: 'character:updated', character: updated, sheetReady: true });
   } catch (err) {
-    console.error(`Sprite sheet generation failed for ${charId}:`, err.message);
+    console.error(`Sprite sheet failed for ${charId}:`, err.message);
     const current = store.getCharacter(slug, charId);
     if (current) {
       const updated = store.updateCharacter(slug, charId, { sheetStatus: 'error' });
@@ -373,12 +399,37 @@ async function generateSpriteSheetInBackground({ slug, charId, outfitId, heroPng
   }
 }
 
-/**
- * TRUE WARDROBE CHANGE!
- * If this outfit was already sculpted for this character, switches in 0ms!
- * Otherwise passes their reference photo + locked Base Character Sheet into Nano Banana 3
- * to re-dress THEIR REAL CHARACTER in the new outfit + generate a fresh 4-pose action sheet!
- */
+async function generateTalkingVideoInBackground({ slug, charId, subjectType, heroPngBuf, audioBuf, audioMime }) {
+  const { uploads } = store.getVillageDir(slug);
+  const mediaPrefix = `/media/${slug}`;
+  try {
+    const { mp4Buf } = await engine.forgeTalkingVideo({
+      heroBuffer: heroPngBuf,
+      audioBuffer: audioBuf,
+      audioMime,
+      subjectType,
+    });
+    const vName = `talking-${charId}-${Date.now().toString(36)}.mp4`;
+    fs.writeFileSync(path.join(uploads, vName), mp4Buf);
+    const talkingVideoUrl = `${mediaPrefix}/${vName}`;
+
+    const updated = store.updateCharacter(slug, charId, {
+      talkingVideoUrl,
+      talkingVideoStatus: 'ready',
+      livingVideoUrl: talkingVideoUrl,
+      livingVideoStatus: 'ready',
+    });
+    if (updated) {
+      broadcastToVillage(slug, { type: 'character:updated', character: updated, videoReady: true, premiereVideo: true });
+    }
+  } catch (err) {
+    console.error(`Talking lip-sync failed for ${charId}:`, err.message);
+    const failed = store.updateCharacter(slug, charId, { talkingVideoStatus: 'error', livingVideoStatus: 'idle' });
+    if (failed) broadcastToVillage(slug, { type: 'character:updated', character: failed });
+  }
+}
+
+// TRUE WARDROBE CHANGE (Person OR Pet!)
 app.post('/api/characters/:id/outfit', async (req, res) => {
   const slug = resolveSlug(req);
   const { uploads } = store.getVillageDir(slug);
@@ -388,12 +439,12 @@ app.post('/api/characters/:id/outfit', async (req, res) => {
     const char = store.getCharacter(slug, req.params.id);
     if (!char) return res.status(404).json({ error: 'Character not found' });
 
-    const outfitId = catalog.getOutfit(req.body.outfitId).id;
-    const propId = req.body.propId !== undefined ? catalog.getProp(req.body.propId).id : char.propId;
+    const subjectType = char.subjectType || 'person';
+    const outfitId = catalog.getOutfit(req.body.outfitId, subjectType).id;
+    const propId = req.body.propId !== undefined ? catalog.getProp(req.body.propId, subjectType).id : char.propId;
     const forceRegen = Boolean(req.body.force);
     const cacheKey = `${outfitId}__${propId}`;
 
-    // Check Wardrobe Closet cache for instant 0ms switch!
     const existingLook = !forceRegen && (char.wardrobe?.[cacheKey] || (propId === char.propId ? char.wardrobe?.[outfitId] : null));
     if (existingLook && existingLook.heroUrl) {
       const updated = store.updateCharacter(slug, char.id, {
@@ -405,10 +456,6 @@ app.post('/api/characters/:id/outfit', async (req, res) => {
       });
       broadcastToVillage(slug, { type: 'character:updated', character: updated, outfitChanged: true });
       return res.json({ character: updated, cached: true });
-    }
-
-    if (!engine.getEngineStatus().falEnabled) {
-      return res.status(400).json({ error: 'FAL_KEY is required to forge new outfits.' });
     }
 
     const refPhotoBuffers = [];
@@ -425,6 +472,7 @@ app.post('/api/characters/:id/outfit', async (req, res) => {
     const forged = await engine.forgeHeroCharacter({
       refPhotoBuffers,
       baseHeroBuf,
+      subjectType,
       outfitId,
       propId,
       styleId: char.styleId || 'mix',
@@ -436,13 +484,7 @@ app.post('/api/characters/:id/outfit', async (req, res) => {
     const heroUrl = `${mediaPrefix}/${fname}`;
 
     const wardrobe = { ...(char.wardrobe || {}) };
-    wardrobe[cacheKey] = {
-      outfitId,
-      propId,
-      heroUrl,
-      frames: { idle: heroUrl },
-      sheetStatus: 'generating',
-    };
+    wardrobe[cacheKey] = { outfitId, propId, heroUrl, frames: { idle: heroUrl }, sheetStatus: 'generating' };
     wardrobe[outfitId] = wardrobe[cacheKey];
 
     const updated = store.updateCharacter(slug, char.id, {
@@ -457,10 +499,10 @@ app.post('/api/characters/:id/outfit', async (req, res) => {
     broadcastToVillage(slug, { type: 'character:updated', character: updated, outfitChanged: true });
     res.json({ character: updated, cached: false });
 
-    // Upgrade new outfit with 4-pose animated sprite sheet in background
     generateSpriteSheetInBackground({
       slug,
       charId: char.id,
+      subjectType,
       outfitId,
       heroPngBuf: forged.normalizedPng,
       heroFalUrl: forged.falUrl,
@@ -472,11 +514,64 @@ app.post('/api/characters/:id/outfit', async (req, res) => {
   }
 });
 
-/**
- * STAGE 3: Generate a 5-second Living Rankin/Bass Stop-Motion Video WITH SOUND via fal.ai MiniMax H3 Max!
- */
+// TALKING / BARKING CLAYMATION LIP-SYNC ENDPOINT (Record Voice Anytime!)
+app.post('/api/characters/:id/talking-video', upload.single('audio'), async (req, res) => {
+  const slug = resolveSlug(req);
+  const { uploads } = store.getVillageDir(slug);
+  const mediaPrefix = `/media/${slug}`;
+
+  try {
+    const char = store.getCharacter(slug, req.params.id);
+    if (!char) return res.status(404).json({ error: 'Character not found' });
+    if (!char.heroUrl) return res.status(400).json({ error: 'Character not sculpted yet' });
+    if (!req.file) return res.status(400).json({ error: 'Please record a voice greeting first!' });
+
+    const heroPath = path.join(uploads, path.basename(char.heroUrl));
+    if (!fs.existsSync(heroPath)) return res.status(404).json({ error: 'Character file missing' });
+
+    const aName = `voice-${char.id}-${Date.now().toString(36)}.wav`;
+    fs.writeFileSync(path.join(uploads, aName), req.file.buffer);
+    const voiceAudioUrl = `${mediaPrefix}/${aName}`;
+
+    store.updateCharacter(slug, char.id, {
+      voiceAudioUrl,
+      talkingVideoStatus: 'generating',
+      livingVideoStatus: 'generating',
+    });
+    broadcastToVillage(slug, { type: 'character:updated', character: store.getCharacter(slug, char.id) });
+
+    const { mp4Buf } = await engine.forgeTalkingVideo({
+      heroBuffer: fs.readFileSync(heroPath),
+      audioBuffer: req.file.buffer,
+      audioMime: req.file.mimetype || 'audio/wav',
+      subjectType: char.subjectType || 'person',
+    });
+
+    const vName = `talking-${char.id}-${Date.now().toString(36)}.mp4`;
+    fs.writeFileSync(path.join(uploads, vName), mp4Buf);
+    const talkingVideoUrl = `${mediaPrefix}/${vName}`;
+
+    const updated = store.updateCharacter(slug, char.id, {
+      talkingVideoUrl,
+      talkingVideoStatus: 'ready',
+      livingVideoUrl: talkingVideoUrl,
+      livingVideoStatus: 'ready',
+    });
+
+    broadcastToVillage(slug, { type: 'character:updated', character: updated, videoReady: true, premiereVideo: true });
+    res.json({ character: updated });
+  } catch (err) {
+    console.error('Talking lip-sync error:', err);
+    const failed = store.updateCharacter(slug, req.params.id, { talkingVideoStatus: 'error', livingVideoStatus: 'idle' });
+    if (failed) broadcastToVillage(slug, { type: 'character:updated', character: failed });
+    res.status(500).json({ error: err.message || 'Could not generate talking video' });
+  }
+});
+
+// 5-SECOND LIVING STOP-MOTION MOVIE (Generated Holiday Sound!)
 app.post('/api/characters/:id/living-video', async (req, res) => {
   const slug = resolveSlug(req);
+  const village = store.getVillage(slug);
   const { uploads } = store.getVillageDir(slug);
   const mediaPrefix = `/media/${slug}`;
 
@@ -491,10 +586,11 @@ app.post('/api/characters/:id/living-video', async (req, res) => {
     store.updateCharacter(slug, char.id, { livingVideoStatus: 'generating' });
     broadcastToVillage(slug, { type: 'character:updated', character: store.getCharacter(slug, char.id) });
 
-    const district = catalog.DISTRICTS.find((d) => d.id === char.districtId) || catalog.DISTRICTS[1];
+    const districts = catalog.getDistrictsForVillage(village);
+    const district = districts.find((d) => d.id === char.districtId) || districts[1];
     const { mp4Buf } = await engine.forgeLivingVideo({
       heroBuffer: fs.readFileSync(heroPath),
-      name: char.name,
+      subjectType: char.subjectType || 'person',
       districtName: district.name,
       outfitId: char.outfitId,
     });
@@ -503,12 +599,8 @@ app.post('/api/characters/:id/living-video', async (req, res) => {
     fs.writeFileSync(path.join(uploads, vName), mp4Buf);
     const livingVideoUrl = `${mediaPrefix}/${vName}`;
 
-    const updated = store.updateCharacter(slug, char.id, {
-      livingVideoUrl,
-      livingVideoStatus: 'ready',
-    });
-
-    broadcastToVillage(slug, { type: 'character:updated', character: updated, videoReady: true });
+    const updated = store.updateCharacter(slug, char.id, { livingVideoUrl, livingVideoStatus: 'ready' });
+    broadcastToVillage(slug, { type: 'character:updated', character: updated, videoReady: true, premiereVideo: true });
     res.json({ character: updated });
   } catch (err) {
     console.error('Living video error:', err);
@@ -518,9 +610,7 @@ app.post('/api/characters/:id/living-video', async (req, res) => {
   }
 });
 
-/**
- * STAGE 4: Sculpt a real 360-degree 3D Claymation Figurine (.glb) via fal.ai Tripo3D P2!
- */
+// 360° 3D CLAYMATION FIGURINE (.glb)
 app.post('/api/characters/:id/model-3d', async (req, res) => {
   const slug = resolveSlug(req);
   const { uploads } = store.getVillageDir(slug);
@@ -542,11 +632,7 @@ app.post('/api/characters/:id/model-3d', async (req, res) => {
     fs.writeFileSync(path.join(uploads, gName), glbBuf);
     const model3dUrl = `${mediaPrefix}/${gName}`;
 
-    const updated = store.updateCharacter(slug, char.id, {
-      model3dUrl,
-      model3dStatus: 'ready',
-    });
-
+    const updated = store.updateCharacter(slug, char.id, { model3dUrl, model3dStatus: 'ready' });
     broadcastToVillage(slug, { type: 'character:updated', character: updated, model3dReady: true });
     res.json({ character: updated });
   } catch (err) {
@@ -557,37 +643,152 @@ app.post('/api/characters/:id/model-3d', async (req, res) => {
   }
 });
 
+/**
+ * INFINITE EXPANDING WORLD: Generate a brand-new matching 1960s holiday panoramic district!
+ */
+app.post('/api/districts/expand', async (req, res) => {
+  const slug = resolveSlug(req);
+  const village = store.getVillage(slug);
+  const { uploads } = store.getVillageDir(slug);
+  const mediaPrefix = `/media/${slug}`;
+
+  try {
+    const title = String(req.body?.title || '').trim().slice(0, 32);
+    const userPrompt = String(req.body?.prompt || title).trim().slice(0, 220);
+    const emoji = String(req.body?.emoji || '✨').trim().slice(0, 4) || '✨';
+    if (!title) return res.status(400).json({ error: 'Give your new holiday district a name!' });
+
+    const { jpgBuf } = await engine.forgeCustomDistrict({ title, userPrompt });
+    const id = `custom-${uuidv4().slice(0, 6)}`;
+    const fname = `district-${id}.jpg`;
+    fs.writeFileSync(path.join(uploads, fname), jpgBuf);
+
+    const newIndex = catalog.getDistrictsForVillage(village).length;
+    const district = {
+      id,
+      index: newIndex,
+      name: title,
+      shortName: title,
+      emoji,
+      image: `${mediaPrefix}/${fname}`,
+      prompt: userPrompt,
+      builtin: false,
+      zones: catalog.buildDefaultZonesForDistrict(id, title, emoji, newIndex),
+      createdAt: Date.now(),
+    };
+
+    store.addCustomDistrict(slug, district);
+    const updatedState = store.getVillage(slug);
+    const districts = catalog.getDistrictsForVillage(updatedState);
+    const zones = catalog.getAllZonesForVillage(updatedState);
+
+    broadcastToVillage(slug, { type: 'district:added', district, state: updatedState, districts, zones });
+    res.status(201).json({ district, districts, zones });
+  } catch (err) {
+    console.error('Expand world error:', err);
+    res.status(500).json({ error: err.message || 'Could not generate new district' });
+  }
+});
+
+/**
+ * AI FAMILY CHRISTMAS MOVIE POSTER: Paint ALL village characters together in one 1960s Holiday Special poster!
+ */
+app.post('/api/village/poster', async (req, res) => {
+  const slug = resolveSlug(req);
+  const village = store.getVillage(slug);
+  const { uploads } = store.getVillageDir(slug);
+  const mediaPrefix = `/media/${slug}`;
+
+  try {
+    const withSprites = village.characters.filter((c) => c.heroUrl);
+    if (!withSprites.length) {
+      return res.status(400).json({ error: 'Add at least 1 sculpted character first before painting the Group Movie Poster!' });
+    }
+
+    const characterEntries = [];
+    for (const c of withSprites.slice(0, 10)) {
+      const p = path.join(uploads, path.basename(c.heroUrl));
+      if (fs.existsSync(p)) characterEntries.push({ char: c, buffer: fs.readFileSync(p) });
+    }
+    if (!characterEntries.length) {
+      return res.status(400).json({ error: 'No character sprite files found on disk' });
+    }
+
+    const districtIndex = Number(req.body?.districtIndex);
+    const districts = catalog.getDistrictsForVillage(village);
+    const chosenDistrict = districts[districtIndex] || districts[1] || districts[0];
+    let backdropPath = path.join(__dirname, 'public', 'assets', 'scenes', 'nashville.jpg');
+    if (chosenDistrict.image.startsWith('/assets/')) {
+      backdropPath = path.join(__dirname, 'public', chosenDistrict.image);
+    } else if (chosenDistrict.image.startsWith(`/media/${slug}/`)) {
+      backdropPath = path.join(uploads, path.basename(chosenDistrict.image));
+    }
+
+    const { jpgBuf } = await engine.forgeGroupPoster({
+      partyTitle: village.partyTitle,
+      partySubtitle: village.partySubtitle,
+      characterEntries,
+      backdropPath,
+    });
+
+    const id = uuidv4().slice(0, 8);
+    const fname = `group-poster-${id}.jpg`;
+    fs.writeFileSync(path.join(uploads, fname), jpgBuf);
+
+    const poster = {
+      id,
+      url: `${mediaPrefix}/${fname}`,
+      title: village.partyTitle,
+      castNames: characterEntries.map((e) => e.char.name),
+      districtName: chosenDistrict.name,
+      createdAt: Date.now(),
+    };
+
+    store.addPoster(slug, poster);
+    const updatedState = store.getVillage(slug);
+    broadcastToVillage(slug, { type: 'poster:created', poster, state: updatedState });
+    res.status(201).json({ poster });
+  } catch (err) {
+    console.error('Group poster error:', err);
+    res.status(500).json({ error: err.message || 'Could not paint Group Movie Poster' });
+  }
+});
+
 // Update position, zone, name, scale
 app.patch('/api/characters/:id', (req, res) => {
   const slug = resolveSlug(req);
+  const village = store.getVillage(slug);
   const existing = store.getCharacter(slug, req.params.id);
   if (!existing) return res.status(404).json({ error: 'Character not found' });
+
+  const totalDistricts = catalog.getDistrictsForVillage(village).length;
+  const maxWorldX = totalDistricts * 100 - 4;
 
   const patch = {};
   if (req.body.name !== undefined) patch.name = String(req.body.name).trim().slice(0, 28) || existing.name;
   if (req.body.tagline !== undefined) patch.tagline = String(req.body.tagline).trim().slice(0, 48);
   if (req.body.zone !== undefined && req.body.zone !== existing.zone) {
-    const z = catalog.getZone(req.body.zone);
+    const z = catalog.getZone(req.body.zone, village);
     patch.zone = z.id;
     const pos = catalog.pickPositionInZone(
       z.id,
-      store.getVillage(slug).characters.filter((c) => c.id !== existing.id)
+      village,
+      village.characters.filter((c) => c.id !== existing.id)
     );
     patch.x = pos.x;
     patch.y = pos.y;
     patch.districtId = pos.districtId;
   }
-  if (req.body.x !== undefined) patch.x = Math.max(4, Math.min(296, Number(req.body.x)));
+  if (req.body.x !== undefined) patch.x = Math.max(4, Math.min(maxWorldX, Number(req.body.x)));
   if (req.body.y !== undefined) patch.y = Math.max(58, Math.min(94, Number(req.body.y)));
   if (req.body.districtId !== undefined) patch.districtId = req.body.districtId;
-  if (req.body.scale !== undefined) patch.scale = Math.max(0.7, Math.min(1.5, Number(req.body.scale)));
+  if (req.body.scale !== undefined) patch.scale = Math.max(0.6, Math.min(1.5, Number(req.body.scale)));
 
   const updated = store.updateCharacter(slug, req.params.id, patch);
   broadcastToVillage(slug, { type: 'character:updated', character: updated });
   res.json({ character: updated });
 });
 
-// Remove character
 app.delete('/api/characters/:id', (req, res) => {
   const slug = resolveSlug(req);
   const removed = store.removeCharacter(slug, req.params.id);
@@ -596,7 +797,7 @@ app.delete('/api/characters/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-// Trigger live action (wave, dance, snowball, jump, spin, say, spotlight, spotlight-video, spotlight-3d)
+// Trigger live action (supports targetId for Targeted Snowball Showdown!)
 app.post('/api/characters/:id/action', (req, res) => {
   const slug = resolveSlug(req);
   const char = store.getCharacter(slug, req.params.id);
@@ -604,12 +805,27 @@ app.post('/api/characters/:id/action', (req, res) => {
 
   const action = String(req.body.action || 'wave');
   const text = req.body.text ? String(req.body.text).trim().slice(0, 64) : undefined;
-  const event = { type: 'character:action', id: char.id, action, text, at: Date.now() };
+  const targetId = req.body.targetId ? String(req.body.targetId) : undefined;
+
+  let snowballStats = null;
+  if (action === 'snowball') {
+    snowballStats = store.recordSnowball(slug, char.id, targetId);
+  }
+
+  const event = {
+    type: 'character:action',
+    id: char.id,
+    action,
+    text,
+    targetId,
+    snowballStats,
+    at: Date.now(),
+  };
   broadcastToVillage(slug, event);
   res.json({ ok: true, event });
 });
 
-// Global stage events & settings
+// Global stage events & settings (including Santa Present Drop!)
 app.post('/api/stage/event', (req, res) => {
   const slug = resolveSlug(req);
   const { event, payload = {} } = req.body || {};
@@ -624,7 +840,6 @@ app.post('/api/stage/event', (req, res) => {
   res.json({ ok: true });
 });
 
-// Runtime key setter (Host drawer fallback)
 app.post('/api/host/ai-key', (req, res) => {
   const { provider, apiKey } = req.body || {};
   if (!['fal', 'gemini'].includes(provider)) {

@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Langtry &amp; Friends — Holiday Keepsake Album</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎁</text></svg>" />
+    <link rel="stylesheet" href="/css/theme.css?v=4" />
+    <script type="module" src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"></script>
+    <style>
+      body.keepsake-page {
+        min-height: 100vh;
+        background: radial-gradient(circle at 50% 0%, #274469 0%, #142238 45%, #0c1322 100%);
+        color: var(--cream);
+        padding: 24px 16px 60px;
+      }
+      .ks-shell { width: min(1120px, 100%); margin: 0 auto; }
+      .ks-header { text-align: center; margin-bottom: 28px; }
+      .ks-header h1 {
+        margin: 0;
+        font-family: var(--font-display);
+        font-size: clamp(28px, 5vw, 44px);
+        color: var(--brass-light);
+      }
+      .ks-header p { margin: 6px 0 16px; color: rgba(255, 247, 232, 0.88); font-size: 16px; }
+      .ks-nav { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+      .ks-section-title {
+        font-family: var(--font-display);
+        font-size: 24px;
+        color: var(--brass-light);
+        margin: 28px 0 14px;
+      }
+      .poster-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; }
+      .poster-card {
+        border-radius: 22px;
+        overflow: hidden;
+        background: var(--cream);
+        border: 3px solid var(--brass-gold);
+        color: var(--ink-brown);
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
+      }
+      .poster-card img { width: 100%; display: block; }
+      .poster-foot { padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+      .cast-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 18px; }
+      .cast-card {
+        border-radius: 24px;
+        background: linear-gradient(180deg, #fffaf0 0%, var(--parchment) 100%);
+        border: 3px solid var(--brass-deep);
+        color: var(--ink-brown);
+        padding: 16px;
+        box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .cast-stage {
+        height: 220px;
+        border-radius: 16px;
+        background: linear-gradient(180deg, rgba(16,28,48,0.22), rgba(16,28,48,0.12)), url('/assets/scenes/nashville.jpg') center / cover;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 10px;
+      }
+      .cast-stage img { max-height: 100%; max-width: 100%; object-fit: contain; filter: drop-shadow(0 6px 10px rgba(0,0,0,0.45)); }
+      .cast-name { font-family: var(--font-display); font-size: 22px; font-weight: 900; color: var(--holly-red-dark); margin: 0; }
+      .cast-video { width: 100%; border-radius: 14px; background: #0d1524; }
+      .cast-3d { width: 100%; height: 210px; border-radius: 14px; background: #16263f; }
+      .cast-downloads { display: flex; gap: 7px; flex-wrap: wrap; }
+      .cast-downloads a { font-size: 12.5px; padding: 7px 12px; }
+    </style>
+  </head>
+  <body class="keepsake-page">
+    <div class="ks-shell">
+      <header class="ks-header">
+        <h1 id="ks-title">🎁 Langtry &amp; Friends Keepsake Album</h1>
+        <p id="ks-sub">Download every sculpted 1960s holiday character, talking claymation movie, 3D toy, and AI Family Movie Poster!</p>
+        <div class="ks-nav">
+          <a id="ks-back-tv" href="/" class="btn-festive btn-cream">📺 Back to Big Screen</a>
+          <a id="ks-back-studio" href="/join" class="btn-festive btn-pine">✨ Add Character / Dog 🐾</a>
+          <button id="ks-paint-poster" class="btn-festive btn-brass" type="button">🎬 Paint New AI Family Movie Poster (~15s)</button>
+        </div>
+        <div id="ks-poster-status" style="margin-top: 10px; font-weight: 700; color: var(--brass-light)"></div>
+      </header>
+
+      <section id="posters-section" style="display: none">
+        <h2 class="ks-section-title">🎬 1960s Holiday Special Movie Posters</h2>
+        <div id="poster-grid" class="poster-grid"></div>
+      </section>
+
+      <section>
+        <h2 class="ks-section-title">⭐ The Cast &amp; Holiday Pups (<span id="ks-count">0</span>)</h2>
+        <div id="cast-grid" class="cast-grid"></div>
+      </section>
+
+      <section id="custom-districts-section" style="display: none">
+        <h2 class="ks-section-title">🌍 Custom World Districts Created Tonight</h2>
+        <div id="districts-grid" class="poster-grid"></div>
+      </section>
+    </div>
+
+    <script>
+      (async function () {
+        const m = location.pathname.match(/^\/v\/([^/]+)/);
+        const slug = m ? decodeURIComponent(m[1]) : (new URLSearchParams(location.search).get('village') || 'langtry-and-friends');
+        const isDef = slug === 'langtry-and-friends';
+        document.getElementById('ks-back-tv').href = isDef ? '/' : `/v/${encodeURIComponent(slug)}`;
+        document.getElementById('ks-back-studio').href = isDef ? '/join' : `/v/${encodeURIComponent(slug)}/join`;
+
+        function esc(s) {
+          return String(s || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+        }
+
+        async function loadAll() {
+          const res = await fetch(`/api/state?village=${encodeURIComponent(slug)}`);
+          const data = await res.json();
+          const st = data.state;
+
+          document.getElementById('ks-title').textContent = `🎁 ${st.partyTitle} — Keepsake Album`;
+          document.getElementById('ks-count').textContent = String(st.characters.length);
+
+          // Posters
+          const pSec = document.getElementById('posters-section');
+          const pGrid = document.getElementById('poster-grid');
+          pGrid.innerHTML = '';
+          if (st.posters && st.posters.length) {
+            pSec.style.display = 'block';
+            for (const p of st.posters) {
+              const card = document.createElement('div');
+              card.className = 'poster-card';
+              card.innerHTML = `
+                <img src="${esc(p.url)}" alt="${esc(p.title)} Holiday Poster" />
+                <div class="poster-foot">
+                  <div><strong>${esc(p.title)}</strong><br/><small style="color:var(--ink-soft)">Starring: ${esc((p.castNames || []).join(', '))}</small></div>
+                  <a href="${esc(p.url)}" download class="btn-festive btn-brass" style="padding:7px 13px;font-size:13px">⬇️ Download Poster</a>
+                </div>
+              `;
+              pGrid.appendChild(card);
+            }
+          }
+
+          // Cast
+          const grid = document.getElementById('cast-grid');
+          grid.innerHTML = '';
+          if (!st.characters.length) {
+            grid.innerHTML = '<p style="opacity:0.85">No characters yet — add kids, family members, or dogs in the Studio!</p>';
+          }
+          for (const c of st.characters) {
+            const card = document.createElement('div');
+            card.className = 'cast-card';
+            const vidUrl = c.talkingVideoUrl || c.livingVideoUrl;
+            const safeFile = String(c.name || 'character').replace(/[^a-z0-9-_]+/gi, '_');
+            const dlBtns = [];
+            if (c.heroUrl) dlBtns.push(`<a href="${esc(c.heroUrl)}" download="${esc(safeFile)}.png" class="btn-festive btn-cream">⬇️ Character PNG</a>`);
+            if (c.talkingVideoUrl) dlBtns.push(`<a href="${esc(c.talkingVideoUrl)}" download="${esc(safeFile)}-talking.mp4" class="btn-festive btn-pine">⬇️ Talking MP4</a>`);
+            if (c.livingVideoUrl) dlBtns.push(`<a href="${esc(c.livingVideoUrl)}" download="${esc(safeFile)}-living.mp4" class="btn-festive btn-pine">⬇️ Movie MP4</a>`);
+            if (c.model3dUrl) dlBtns.push(`<a href="${esc(c.model3dUrl)}" download="${esc(safeFile)}.glb" class="btn-festive btn-brass">⬇️ 3D Model</a>`);
+
+            card.innerHTML = `
+              <div class="cast-stage"><img src="${esc((c.frames && c.frames.idle) || c.heroUrl)}" alt="${esc(c.name)}" /></div>
+              <h3 class="cast-name">${c.subjectType === 'pet' ? '🐾 ' : ''}${esc(c.name)}</h3>
+              ${vidUrl ? `<video class="cast-video" src="${esc(vidUrl)}" controls playsinline loop></video>` : ''}
+              ${c.model3dUrl ? `<model-viewer class="cast-3d" src="${esc(c.model3dUrl)}" camera-controls auto-rotate shadow-intensity="1"></model-viewer>` : ''}
+              <div class="cast-downloads">${dlBtns.join('')}</div>
+            `;
+            grid.appendChild(card);
+          }
+
+          // Custom Districts
+          const dSec = document.getElementById('custom-districts-section');
+          const dGrid = document.getElementById('districts-grid');
+          dGrid.innerHTML = '';
+          if (st.customDistricts && st.customDistricts.length) {
+            dSec.style.display = 'block';
+            for (const d of st.customDistricts) {
+              const card = document.createElement('div');
+              card.className = 'poster-card';
+              card.innerHTML = `
+                <img src="${esc(d.image)}" alt="${esc(d.name)}" />
+                <div class="poster-foot">
+                  <strong>${esc(d.emoji || '✨')} ${esc(d.name)}</strong>
+                  <a href="${esc(d.image)}" download class="btn-festive btn-cream" style="padding:6px 12px;font-size:12.5px">⬇️ Save Scene</a>
+                </div>
+              `;
+              dGrid.appendChild(card);
+            }
+          }
+        }
+
+        document.getElementById('ks-paint-poster').addEventListener('click', async () => {
+          const btn = document.getElementById('ks-paint-poster');
+          const stEl = document.getElementById('ks-poster-status');
+          btn.disabled = true;
+          stEl.textContent = '🎨 Nano Banana 3 is gathering the whole cast into your 1960s Holiday Movie Poster (~15s)...';
+          try {
+            const res = await fetch(`/api/village/poster?village=${encodeURIComponent(slug)}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ village: slug, districtIndex: 1 }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'Poster failed');
+            stEl.textContent = '✨ New Family Holiday Movie Poster ready below!';
+            await loadAll();
+          } catch (err) {
+            stEl.textContent = '⚠️ ' + err.message;
+          } finally {
+            btn.disabled = false;
+          }
+        });
+
+        loadAll();
+      })();
+    </script>
+  </body>
+</html>

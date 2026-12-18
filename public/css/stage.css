@@ -25,13 +25,10 @@ body.stage-page.is-embed {
 }
 
 /* On portrait mobile phones (or embed mode), let the theater fill the full available box! */
-body.stage-page.is-embed .stage-viewport,
-@media (max-width: 760px) {
-  .stage-viewport {
-    width: 100vw;
-    height: 100vh;
-    box-shadow: none;
-  }
+body.stage-page.is-embed .stage-viewport {
+  width: 100vw;
+  height: 100vh;
+  box-shadow: none;
 }
 
 @media (max-width: 760px) {
@@ -587,14 +584,21 @@ body.stage-page.is-embed .dock-join {
 
 body.stage-page.is-embed .district-nav {
   top: 10px;
+  bottom: auto;
   max-width: 96%;
   overflow-x: auto;
+  scrollbar-width: none;
+  flex-wrap: nowrap;
+}
+
+.district-nav::-webkit-scrollbar {
+  display: none;
 }
 
 @media (max-width: 980px) {
   .qr-copy { display: none; }
   .title-card { padding: 7px 11px; }
-  .district-nav { top: auto; bottom: 64px; max-width: 96%; overflow-x: auto; }
+  .district-nav { top: auto; bottom: 64px; max-width: 96%; overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; }
 }
 
 /* Friendly Empty Invite */
@@ -1034,3 +1038,89 @@ body.stage-page.is-embed .district-nav {
   65% { opacity: 1; transform: translate(-50%, -88%) scale(1.08); }
   100% { opacity: 1; transform: translate(-50%, -94%) scale(1); }
 }
+
+/* Santa's Interactive Clickable Present Drop */
+.gift-drop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 26;
+  pointer-events: none;
+}
+
+.dropped-gift {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 58px;
+  height: 58px;
+  border-radius: 16px;
+  border: 2.5px solid var(--brass-light);
+  background: radial-gradient(circle at 35% 30%, #e1423c 0%, var(--holly-red-dark) 100%);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5), 0 0 18px rgba(255, 226, 145, 0.72);
+  font-size: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  pointer-events: auto;
+  animation: giftParachute 1.4s cubic-bezier(0.22, 1.15, 0.36, 1) forwards, giftWiggle 1.6s ease-in-out 1.4s infinite;
+}
+
+.dropped-gift:hover {
+  transform: translate(-50%, -56%) scale(1.14);
+}
+
+@keyframes giftParachute {
+  from { opacity: 0; transform: translate(-50%, -480%) rotate(-12deg); }
+  to { opacity: 1; transform: translate(-50%, -50%) rotate(0deg); }
+}
+
+@keyframes giftWiggle {
+  0%, 100% { transform: translate(-50%, -50%) rotate(-5deg); }
+  50% { transform: translate(-50%, -54%) rotate(5deg); }
+}
+
+/* CBS 1964 Vintage Holiday Special Talking Premiere Overlay */
+.premiere-modal {
+  width: min(680px, 95vw);
+  text-align: center;
+  background: linear-gradient(180deg, #1d2f4d 0%, #101b2e 100%);
+  color: var(--cream);
+  border: 4px solid var(--brass-gold);
+}
+
+.premiere-badge {
+  display: inline-block;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: var(--holly-red);
+  border: 2px solid var(--brass-light);
+  color: var(--cream);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+
+.premiere-modal h2 {
+  color: var(--brass-light);
+  margin: 0 0 12px;
+}
+
+.premiere-video-frame {
+  width: 100%;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 3px solid var(--brass-gold);
+  background: #080d18;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.6);
+}
+
+.premiere-video-frame video,
+.premiere-video-frame img {
+  width: 100%;
+  max-height: 62vh;
+  object-fit: contain;
+  display: block;
+}
+

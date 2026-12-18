@@ -14,8 +14,16 @@
   let activeCharId = null;
   let activeTab = 'studio';
   let worldFrameLoaded = false;
+  let snowballTargetId = ''; // empty = random
+
+  // Guided camera & voice handles
+  let camStream = null;
+  let camFacing = 'user';
+  let activeStudioRec = null;
+  let activePlayRec = null;
 
   const draft = {
+    subjectType: 'person', // 'person' | 'pet'
     name: '',
     customNotes: '',
     styleId: 'mix',
@@ -25,6 +33,8 @@
     photoItems: [], // { file, url }
     videoFile: null,
     posterBlob: null,
+    voiceBlob: null,
+    voicePreviewUrl: null,
   };
 
   function loadSavedKidIds() {
@@ -62,11 +72,51 @@
     else allCharacters.push(ch);
   }
 
+  function getOutfitsFor(subjectType) {
+    return subjectType === 'pet' ? catalog.petOutfits : catalog.outfits;
+  }
+
+  function getPropsFor(subjectType) {
+    return subjectType === 'pet' ? catalog.petProps : catalog.props;
+  }
+
   // =========================================================================
-  // Tab Navigation (Studio | Live World | My Character)
+  // Tab & Subject Switching (Person vs Dog/Pet!)
   // =========================================================================
+  function setSubjectType(type) {
+    draft.subjectType = type === 'pet' ? 'pet' : 'person';
+    document.getElementById('btn-type-person').classList.toggle('is-selected', draft.subjectType === 'person');
+    document.getElementById('btn-type-pet').classList.toggle('is-selected', draft.subjectType === 'pet');
+
+    if (draft.subjectType === 'pet') {
+      draft.outfitId = 'pet-nashville';
+      draft.propId = 'auto';
+      camFacing = 'environment'; // Rear camera is way easier for snapping dogs!
+      document.getElementById('label-kid-name').innerHTML = '1. What is your dog / pet\'s name? <small>Shown on their ribbon</small>';
+      document.getElementById('kid-name').placeholder = 'e.g. Biscuit, Dolly, Scout, Milo...';
+      document.getElementById('kid-notes').placeholder = 'e.g. floppy golden ears, white paws, curly tail...';
+      document.getElementById('studio-voice-prompt').textContent = '🐾 Hold the phone near your pup to record a happy bark (or say a fun dog line for them)!';
+      document.getElementById('btn-dog-squeak').style.display = 'inline-flex';
+      document.getElementById('camera-stage').classList.add('is-pet-guide');
+    } else {
+      draft.outfitId = 'nashville-cowboy';
+      draft.propId = 'auto';
+      camFacing = 'user';
+      document.getElementById('label-kid-name').innerHTML = '1. Who\'s joining the world? <small>Shown on your ribbon</small>';
+      document.getElementById('kid-name').placeholder = 'e.g. Maya, Leo, Dad, Grandpa...';
+      document.getElementById('kid-notes').placeholder = 'e.g. curly hair, wearing glasses, big smile...';
+      const vp = catalog?.voicePrompts?.[Math.floor(Math.random() * 4)] || '“Merry Christmas, y’all!”';
+      document.getElementById('studio-voice-prompt').textContent = vp;
+      document.getElementById('btn-dog-squeak').style.display = 'none';
+      document.getElementById('camera-stage').classList.remove('is-pet-guide');
+    }
+    updateCameraCoach();
+    renderStudioPickers();
+  }
+
   function switchTab(tab) {
     activeTab = tab;
+    stopGuidedCamera();
     document.getElementById('view-studio').classList.toggle('is-hidden', tab !== 'studio');
     document.getElementById('view-world').classList.toggle('is-hidden', tab !== 'world');
     document.getElementById('view-play').classList.toggle('is-hidden', tab !== 'play');
@@ -110,7 +160,7 @@
       const chip = document.createElement('button');
       chip.type = 'button';
       chip.className = `kid-chip${activeTab === 'play' && activeCharId === k.id ? ' is-active' : ''}`;
-      chip.textContent = `🎄 ${k.name}`;
+      chip.textContent = `${k.subjectType === 'pet' ? '🐾' : '🎄'} ${k.name}`;
       chip.onclick = () => {
         activeCharId = k.id;
         switchTab('play');
@@ -120,13 +170,224 @@
     const addChip = document.createElement('button');
     addChip.type = 'button';
     addChip.className = `kid-chip${activeTab === 'studio' ? ' is-active' : ''}`;
-    addChip.textContent = '➕ New Character';
+    addChip.textContent = '➕ New';
     addChip.onclick = () => switchTab('studio');
     el.appendChild(addChip);
   }
 
   // =========================================================================
-  // Studio Pickers & Multi-Photo / Video Upload
+  // Guided Live Camera Booth + Room Lighting Quality Coach!
+  // =========================================================================
+  function updateCameraCoach() {
+    const coach = document.getElementById('camera-coach');
+    const count = draft.photoItems.length;
+    if (draft.subjectType === 'pet') {
+      coach.textContent =
+        count === 0
+          ? '🐾 Shot 1/2: Tap 🔔 Squeak! & get your pup looking right at the lens!'
+          : '🐾 Shot 2/2 (Bonus!): Snap a full-body shot showing their coat & ears — or tap Done!';
+    } else {
+      coach.textContent =
+        count === 0
+          ? '😄 Shot 1/2: Center your face inside the golden oval & give a BIG smile!'
+          : '✨ Shot 2/2 (Bonus!): Slight head turn for uncanny likeness — or tap Done!';
+    }
+  }
+
+  async function openGuidedCamera() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      document.getElementById('input-photo').click();
+      return;
+    }
+    try {
+      stopGuidedCamera();
+      camStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: camFacing, width: { ideal: 960 }, height: { ideal: 1200 } },
+        audio: false,
+      });
+      const vid = document.getElementById('camera-live-video');
+      vid.srcObject = camStream;
+      const stage = document.getElementById('camera-stage');
+      stage.classList.toggle('is-mirrored', camFacing === 'user');
+      stage.classList.toggle('is-pet-guide', draft.subjectType === 'pet');
+      document.getElementById('guided-camera-box').classList.remove('is-hidden');
+      updateCameraCoach();
+    } catch (_) {
+      document.getElementById('input-photo').click();
+    }
+  }
+
+  function stopGuidedCamera() {
+    if (camStream) {
+      camStream.getTracks().forEach((t) => t.stop());
+      camStream = null;
+    }
+    document.getElementById('guided-camera-box').classList.add('is-hidden');
+  }
+
+  function analyzeImageBrightness(canvas) {
+    try {
+      const ctx = canvas.getContext('2d');
+      const data = ctx.getImageData(
+        Math.floor(canvas.width * 0.25),
+        Math.floor(canvas.height * 0.2),
+        Math.floor(canvas.width * 0.5),
+        Math.floor(canvas.height * 0.5)
+      ).data;
+      let sum = 0;
+      let samples = 0;
+      for (let i = 0; i < data.length; i += 16) {
+        sum += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        samples++;
+      }
+      const avg = sum / Math.max(1, samples);
+      const tip = document.getElementById('light-tip');
+      if (avg < 68) {
+        tip.className = 'light-tip is-warn';
+        tip.innerHTML = '💡 <strong>Heads up — looks a little dim!</strong> Step closer to a lamp or pick a bright camera-roll photo for the sharpest likeness (or continue as-is!).';
+      } else {
+        tip.className = 'light-tip is-good';
+        tip.innerHTML = '✨ <strong>Awesome lighting!</strong> Nano Banana 3 is going to nail this likeness!';
+      }
+    } catch (_) {}
+  }
+
+  function snapGuidedPhoto() {
+    if (!camStream || draft.photoItems.length >= 3) return;
+    const btn = document.getElementById('btn-snap-guided');
+    const cd = document.getElementById('camera-countdown');
+    const vid = document.getElementById('camera-live-video');
+    btn.disabled = true;
+
+    let n = 3;
+    cd.textContent = String(n);
+    const t = setInterval(() => {
+      n--;
+      if (n > 0) {
+        cd.textContent = String(n);
+      } else {
+        clearInterval(t);
+        cd.textContent = '📸';
+        const c = document.createElement('canvas');
+        c.width = vid.videoWidth || 720;
+        c.height = vid.videoHeight || 900;
+        const g = c.getContext('2d');
+        if (camFacing === 'user') {
+          g.translate(c.width, 0);
+          g.scale(-1, 1);
+        }
+        g.drawImage(vid, 0, 0, c.width, c.height);
+        analyzeImageBrightness(c);
+
+        c.toBlob((blob) => {
+          if (blob) {
+            const file = new File([blob], `guided-${Date.now()}.jpg`, { type: 'image/jpeg' });
+            draft.photoItems.push({ file, url: URL.createObjectURL(blob) });
+            renderPhotoThumbs();
+            updateCameraCoach();
+            if (draft.photoItems.length >= 2) stopGuidedCamera();
+          }
+          setTimeout(() => {
+            cd.textContent = '';
+            btn.disabled = false;
+          }, 350);
+        }, 'image/jpeg', 0.92);
+      }
+    }, 650);
+  }
+
+  // =========================================================================
+  // Guided 5-Second Voice / Dog Bark Recorder (Studio + Remote!)
+  // =========================================================================
+  async function toggleStudioVoiceRecord() {
+    const btn = document.getElementById('btn-studio-voice');
+    const fill = document.getElementById('studio-voice-fill');
+    if (activeStudioRec) {
+      activeStudioRec.stop();
+      return;
+    }
+
+    try {
+      btn.textContent = '⏹️ Recording... Tap to Stop (5s)';
+      activeStudioRec = await window.HolidayVoiceRecorder.recordVoice({
+        maxSeconds: 5.8,
+        onTick: (elapsed, max) => {
+          btn.textContent = `🔴 Recording ${elapsed.toFixed(1)}s / ${Math.round(max)}s (Tap to Stop)`;
+        },
+        onLevel: (lvl) => {
+          fill.style.width = `${Math.round(lvl * 100)}%`;
+        },
+      });
+      const wavBlob = await activeStudioRec.done;
+      activeStudioRec = null;
+      fill.style.width = '0%';
+      btn.textContent = '🎤 Re-Record 5-Sec Greeting';
+
+      if (draft.voicePreviewUrl) URL.revokeObjectURL(draft.voicePreviewUrl);
+      draft.voiceBlob = wavBlob;
+      draft.voicePreviewUrl = URL.createObjectURL(wavBlob);
+
+      const audioEl = document.getElementById('studio-voice-audio');
+      audioEl.src = draft.voicePreviewUrl;
+      audioEl.style.display = 'block';
+      document.getElementById('btn-studio-voice-clear').style.display = 'inline-flex';
+    } catch (err) {
+      activeStudioRec = null;
+      btn.textContent = '🎤 Record 5-Sec Greeting';
+      showStatus('studio-status', err.message, true);
+    }
+  }
+
+  async function togglePlayVoiceTalk() {
+    if (!activeCharId) return;
+    const btn = document.getElementById('btn-play-record-talk');
+    const fill = document.getElementById('play-voice-fill');
+    if (activePlayRec) {
+      activePlayRec.stop();
+      return;
+    }
+
+    try {
+      activePlayRec = await window.HolidayVoiceRecorder.recordVoice({
+        maxSeconds: 5.8,
+        onTick: (elapsed, max) => {
+          btn.textContent = `🔴 Recording ${elapsed.toFixed(1)}s / ${Math.round(max)}s (Tap to Send!)`;
+        },
+        onLevel: (lvl) => {
+          fill.style.width = `${Math.round(lvl * 100)}%`;
+        },
+      });
+      const wavBlob = await activePlayRec.done;
+      activePlayRec = null;
+      fill.style.width = '0%';
+      btn.disabled = true;
+      btn.textContent = '✨ Lip-syncing your clay character (~11s)...';
+      showStatus('play-status', '🎤 Animating your Rankin/Bass character to your real voice — watch the Big TV!', false);
+
+      const form = new FormData();
+      form.append('village', villageSlug);
+      form.append('audio', wavBlob, 'greeting.wav');
+
+      const res = await fetch(`/api/characters/${encodeURIComponent(activeCharId)}/talking-video?village=${encodeURIComponent(villageSlug)}`, {
+        method: 'POST',
+        body: form,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Talking video failed');
+      upsertChar(data.character);
+      renderPlayView(data.character);
+      showStatus('play-status', '🎬 PREMIERING NOW on the Big TV! Check out your talking claymation clip!', false);
+    } catch (err) {
+      activePlayRec = null;
+      showStatus('play-status', err.message, true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '🎤 Record Voice & Premiere on TV (~11s)!';
+    }
+  }
+
+  // =========================================================================
+  // Studio Pickers & Character Forge Submission
   // =========================================================================
   function renderStudioPickers() {
     if (!catalog) return;
@@ -147,7 +408,7 @@
 
     const outfitsEl = document.getElementById('studio-outfits');
     outfitsEl.innerHTML = '';
-    for (const o of catalog.outfits) {
+    for (const o of getOutfitsFor(draft.subjectType)) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = `picker-tile${draft.outfitId === o.id ? ' is-selected' : ''}`;
@@ -161,7 +422,7 @@
 
     const propsEl = document.getElementById('studio-props');
     propsEl.innerHTML = '';
-    for (const p of catalog.props) {
+    for (const p of getPropsFor(draft.subjectType)) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = `picker-tile${draft.propId === p.id ? ' is-selected' : ''}`;
@@ -215,12 +476,7 @@
     if (draft.videoFile) {
       const box = document.createElement('div');
       box.className = 'photo-thumb-item';
-      box.style.display = 'flex';
-      box.style.alignItems = 'center';
-      box.style.justifyContent = 'center';
-      box.style.color = '#ffe291';
-      box.style.fontSize = '12px';
-      box.style.fontWeight = '700';
+      box.style.cssText = 'display:flex;align-items:center;justify-content:center;color:#ffe291;font-size:12px;font-weight:700';
       box.textContent = '🎥 Video';
       const del = document.createElement('button');
       del.type = 'button';
@@ -274,13 +530,11 @@
     });
   }
 
-  // =========================================================================
-  // Forge New Character via Nano Banana 3!
-  // =========================================================================
   async function forgeNewCharacter() {
+    stopGuidedCamera();
     const name = document.getElementById('kid-name').value.trim();
     if (!name) {
-      showStatus('studio-status', 'Type your name first!', true);
+      showStatus('studio-status', 'Type a name first!', true);
       document.getElementById('kid-name').focus();
       return;
     }
@@ -296,20 +550,28 @@
     prog.classList.remove('is-hidden');
     showStatus('studio-status', '');
 
-    const messages = [
-      'Sculpting your Rankin/Bass clay & felt figurine with Nano Banana 3...',
-      'Stitching your festive holiday outfit & boots...',
-      'Dropping you right into North Pole Nashville...',
-    ];
+    const messages =
+      draft.subjectType === 'pet'
+        ? [
+            'Needle-felting your adorable Rankin/Bass holiday pup with Nano Banana 3...',
+            'Stitching their tiny holiday costume & jingle collar...',
+            'Dropping them into North Pole Nashville...',
+          ]
+        : [
+            'Sculpting your Rankin/Bass clay & felt figurine with Nano Banana 3...',
+            'Tailoring your festive holiday outfit & boots...',
+            'Dropping you right into North Pole Nashville...',
+          ];
     let mIdx = 0;
     const msgTimer = setInterval(() => {
       mIdx = (mIdx + 1) % messages.length;
       progText.textContent = messages[mIdx];
-    }, 3600);
+    }, 3400);
 
     try {
       const form = new FormData();
       form.append('village', villageSlug);
+      form.append('subjectType', draft.subjectType);
       form.append('name', name);
       form.append('customNotes', document.getElementById('kid-notes').value.trim());
       form.append('styleId', draft.styleId);
@@ -320,35 +582,43 @@
       draft.photoItems.slice(0, 3).forEach((item, i) => {
         form.append('photos', item.file, `photo-${i}.jpg`);
       });
-      if (draft.videoFile) {
-        form.append('video', draft.videoFile, draft.videoFile.name || 'clip.mp4');
-      }
-      if (draft.posterBlob) {
-        form.append('poster', draft.posterBlob, 'poster.jpg');
-      }
+      if (draft.videoFile) form.append('video', draft.videoFile, draft.videoFile.name || 'clip.mp4');
+      if (draft.posterBlob) form.append('poster', draft.posterBlob, 'poster.jpg');
+      if (draft.voiceBlob) form.append('voice', draft.voiceBlob, 'greeting.wav');
 
       const res = await fetch(`/api/characters?village=${encodeURIComponent(villageSlug)}`, {
         method: 'POST',
         body: form,
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not forge character');
+      if (!res.ok) throw new Error(data.error || 'Could not sculpt character');
 
       upsertChar(data.character);
       saveKidId(data.character.id);
       activeCharId = data.character.id;
 
-      // Clear draft for next family member
+      // Reset draft
       draft.photoItems.forEach((p) => URL.revokeObjectURL(p.url));
       draft.photoItems = [];
       draft.videoFile = null;
       draft.posterBlob = null;
+      draft.voiceBlob = null;
+      if (draft.voicePreviewUrl) URL.revokeObjectURL(draft.voicePreviewUrl);
+      draft.voicePreviewUrl = null;
+      document.getElementById('studio-voice-audio').style.display = 'none';
+      document.getElementById('btn-studio-voice-clear').style.display = 'none';
       document.getElementById('kid-name').value = '';
       document.getElementById('kid-notes').value = '';
       renderPhotoThumbs();
 
       switchTab('play');
-      showStatus('play-status', `🎉 ${data.character.name} is LIVE on the big screen! Your 4 animated poses are finishing now...`, false);
+      showStatus(
+        'play-status',
+        data.character.voiceAudioUrl
+          ? `🎉 ${data.character.name} is LIVE! Animated poses + Talking Claymation Premiere are finishing right now!`
+          : `🎉 ${data.character.name} is LIVE on the Big Screen! Your 4 stop-motion poses are finishing now...`,
+        false
+      );
     } catch (err) {
       showStatus('studio-status', err.message, true);
     } finally {
@@ -359,11 +629,36 @@
   }
 
   // =========================================================================
-  // Play, Wardrobe Closet, Living 5s Movie & 3D Spin Toy View
+  // Play, Targeted Snowballs, Talking Video, 3D Toy & Wardrobe Closet
   // =========================================================================
+  function renderSnowballTargets() {
+    const wrap = document.getElementById('snowball-targets');
+    wrap.innerHTML = '';
+
+    const options = [{ id: '', label: '🎲 Anyone' }];
+    for (const c of allCharacters) {
+      if (c.id === activeCharId) continue;
+      options.push({ id: c.id, label: `${c.subjectType === 'pet' ? '🐾' : '🎯'} ${c.name}` });
+    }
+    options.push({ id: 'frosty', label: '⛄ Frosty' });
+
+    for (const opt of options) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `target-pill${snowballTargetId === opt.id ? ' is-selected' : ''}`;
+      b.textContent = opt.label;
+      b.onclick = () => {
+        snowballTargetId = opt.id;
+        renderSnowballTargets();
+      };
+      wrap.appendChild(b);
+    }
+  }
+
   function renderPlayView(char) {
     if (!char || !catalog) return;
-    document.getElementById('play-kid-name').textContent = char.name;
+    const isPet = char.subjectType === 'pet';
+    document.getElementById('play-kid-name').textContent = `${isPet ? '🐾 ' : ''}${char.name}`;
     const heroImg = document.getElementById('play-hero-img');
     heroImg.src = (char.frames && char.frames.idle) || char.heroUrl;
 
@@ -378,12 +673,10 @@
     // 4-pose thumbnail strip
     const strip = document.getElementById('play-pose-strip');
     strip.innerHTML = '';
-    const poses = [
-      ['idle', 'Smile'],
-      ['wave', 'Wave'],
-      ['dance', 'Jam'],
-      ['snowball', 'Snowball'],
-    ];
+    const poses = isPet
+      ? [['idle', 'Sit'], ['wave', 'Paw'], ['dance', 'Hop'], ['snowball', 'Fetch']]
+      : [['idle', 'Smile'], ['wave', 'Wave'], ['dance', 'Jam'], ['snowball', 'Snowball']];
+
     if (char.frames && Object.keys(char.frames).length > 1) {
       poses.forEach(([key, label], idx) => {
         if (!char.frames[key]) return;
@@ -399,32 +692,35 @@
       });
     }
 
-    // Living 5-Second Video Slot
+    renderSnowballTargets();
+
+    // Talking / Living Movie Slot
     const vidSlot = document.getElementById('slot-living-video');
     const vidBtn = document.getElementById('btn-forge-video');
     vidSlot.innerHTML = '';
-    if (char.livingVideoUrl) {
+    const bestVideo = char.talkingVideoUrl || char.livingVideoUrl;
+    if (bestVideo) {
       const v = document.createElement('video');
-      v.src = char.livingVideoUrl;
+      v.src = bestVideo;
       v.controls = true;
       v.loop = true;
       v.playsInline = true;
       vidSlot.appendChild(v);
       vidBtn.disabled = false;
-      vidBtn.textContent = '🎬 Play on Big TV!';
+      vidBtn.textContent = '🎬 Premiere on TV!';
       vidBtn.onclick = () => sendAction('spotlight-video');
-    } else if (char.livingVideoStatus === 'generating') {
-      vidSlot.innerHTML = '<div style="padding:18px 8px;font-size:12px">✨ Creating 5s stop-motion movie w/ sound...</div>';
+    } else if (char.livingVideoStatus === 'generating' || char.talkingVideoStatus === 'generating') {
+      vidSlot.innerHTML = '<div style="padding:18px 8px;font-size:12px">✨ Creating 5s stop-motion clip w/ audio...</div>';
       vidBtn.disabled = true;
       vidBtn.textContent = '✨ Generating...';
     } else {
-      vidSlot.innerHTML = '<div style="padding:16px 8px;font-size:11.5px;opacity:0.85">5-sec Rankin/Bass clip with sleigh bells & music!</div>';
+      vidSlot.innerHTML = '<div style="padding:14px 8px;font-size:11.5px;opacity:0.85">Auto 5s Rankin/Bass clip w/ festive music!</div>';
       vidBtn.disabled = false;
-      vidBtn.textContent = '🎬 Bring Me to Life!';
+      vidBtn.textContent = '🎬 Auto Holiday Movie';
       vidBtn.onclick = triggerLivingVideo;
     }
 
-    // 3D Clay Figurine Slot
+    // 3D Clay Toy Slot
     const m3dSlot = document.getElementById('slot-model-3d');
     const m3dBtn = document.getElementById('btn-forge-3d');
     m3dSlot.innerHTML = '';
@@ -439,20 +735,20 @@
       m3dBtn.textContent = '🧊 Show 3D on TV!';
       m3dBtn.onclick = () => sendAction('spotlight-3d');
     } else if (char.model3dStatus === 'generating') {
-      m3dSlot.innerHTML = '<div style="padding:18px 8px;font-size:12px">✨ Sculpting your 360° 3D clay toy (~30s)...</div>';
+      m3dSlot.innerHTML = '<div style="padding:18px 8px;font-size:12px">✨ Sculpting 360° 3D clay toy (~30s)...</div>';
       m3dBtn.disabled = true;
-      m3dBtn.textContent = '✨ Sculpting 3D...';
+      m3dBtn.textContent = '✨ Sculpting...';
     } else {
-      m3dSlot.innerHTML = '<div style="padding:16px 8px;font-size:11.5px;opacity:0.85">Real 3D figurine you can spin with your finger!</div>';
+      m3dSlot.innerHTML = '<div style="padding:14px 8px;font-size:11.5px;opacity:0.85">Real 3D toy you can spin with your finger!</div>';
       m3dBtn.disabled = false;
       m3dBtn.textContent = '🧊 Sculpt 3D Toy!';
       m3dBtn.onclick = trigger3dModel;
     }
 
-    // True Wardrobe Closet grid (shows ✓ In Closet badge for cached outfits!)
+    // Wardrobe Closet (automatically matches Person vs Pet!)
     const outfitsEl = document.getElementById('play-outfits');
     outfitsEl.innerHTML = '';
-    for (const o of catalog.outfits) {
+    for (const o of getOutfitsFor(char.subjectType || 'person')) {
       const inCloset = Boolean(char.wardrobe && char.wardrobe[o.id]);
       const b = document.createElement('button');
       b.type = 'button';
@@ -466,7 +762,10 @@
       outfitsEl.appendChild(b);
     }
 
-    // Walk across all 3 Nashville districts!
+    // Phrases (matches Person vs Pet!)
+    renderPhrases(isPet);
+
+    // Dynamic Zones across ALL districts (including newly expanded custom districts!)
     renderZoneRow('play-zones', char.zone, async (zoneId) => {
       const res = await fetch(`/api/characters/${encodeURIComponent(char.id)}?village=${encodeURIComponent(villageSlug)}`, {
         method: 'PATCH',
@@ -481,11 +780,25 @@
     });
   }
 
+  function renderPhrases(isPet = false) {
+    const el = document.getElementById('play-phrases');
+    el.innerHTML = '';
+    const list = isPet ? catalog.petPhrases : catalog.phrases;
+    for (const phrase of list) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'phrase-btn';
+      b.textContent = phrase;
+      b.onclick = () => sendAction('say', phrase);
+      el.appendChild(b);
+    }
+  }
+
   async function swapWardrobeOutfit(outfitId, outfitName, inCloset) {
     if (!activeCharId) return;
     showStatus(
       'play-status',
-      inCloset ? `👕 Switching to ${outfitName}...` : `✨ Nano Banana 3 is tailoring ${outfitName} for your character (~12s)...`,
+      inCloset ? `👕 Switching to ${outfitName}...` : `✨ Nano Banana 3 is tailoring ${outfitName} (~12s)...`,
       false
     );
     try {
@@ -498,7 +811,7 @@
       if (!res.ok) throw new Error(data.error || 'Outfit change failed');
       upsertChar(data.character);
       renderPlayView(data.character);
-      showStatus('play-status', `✨ Looking sharp in ${outfitName}! Check the big TV!`, false);
+      showStatus('play-status', `✨ Looking festive in ${outfitName}! Check the big TV!`, false);
     } catch (err) {
       showStatus('play-status', err.message, true);
     }
@@ -506,7 +819,7 @@
 
   async function triggerLivingVideo() {
     if (!activeCharId) return;
-    showStatus('play-status', '🎬 Generating your 5-second Rankin/Bass stop-motion movie with sound (~10s)...', false);
+    showStatus('play-status', '🎬 Generating 5-sec Rankin/Bass stop-motion movie (~10s)...', false);
     try {
       const res = await fetch(`/api/characters/${encodeURIComponent(activeCharId)}/living-video?village=${encodeURIComponent(villageSlug)}`, {
         method: 'POST',
@@ -514,10 +827,10 @@
         body: JSON.stringify({ village: villageSlug }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Video generation failed');
+      if (!res.ok) throw new Error(data.error || 'Video failed');
       upsertChar(data.character);
       renderPlayView(data.character);
-      showStatus('play-status', '🎬 Your Living Stop-Motion Movie is ready! Tap "Play on Big TV!"', false);
+      showStatus('play-status', '🎬 Movie ready & premiering on TV!', false);
     } catch (err) {
       showStatus('play-status', err.message, true);
     }
@@ -525,7 +838,7 @@
 
   async function trigger3dModel() {
     if (!activeCharId) return;
-    showStatus('play-status', '🧊 Sculpting your 360° 3D Clay Figurine (~25–45s)... you can keep playing while it sculpts!', false);
+    showStatus('play-status', '🧊 Sculpting your 360° 3D clay figurine (~30s)...', false);
     try {
       const res = await fetch(`/api/characters/${encodeURIComponent(activeCharId)}/model-3d?village=${encodeURIComponent(villageSlug)}`, {
         method: 'POST',
@@ -536,36 +849,59 @@
       if (!res.ok) throw new Error(data.error || '3D sculpting failed');
       upsertChar(data.character);
       renderPlayView(data.character);
-      showStatus('play-status', '🧊 Your 3D Clay Toy is ready! Drag it with your finger to spin 360°!', false);
+      showStatus('play-status', '🧊 Your 3D Clay Toy is ready! Drag it with your finger to spin!', false);
     } catch (err) {
       showStatus('play-status', err.message, true);
     }
   }
 
-  function sendAction(action, text) {
+  async function expandWorldDistrict() {
+    const title = document.getElementById('expand-title').value.trim();
+    const prompt = document.getElementById('expand-prompt').value.trim() || title;
+    const emoji = document.getElementById('expand-emoji').value.trim() || '✨';
+    if (!title) {
+      showStatus('expand-status', 'Give your new holiday place a name first!', true);
+      return;
+    }
+
+    const btn = document.getElementById('btn-expand-world');
+    btn.disabled = true;
+    btn.textContent = '✨ Painting your new 1960s holiday district (~14s)...';
+    showStatus('expand-status', 'Nano Banana 3 is expanding the panoramic world...', false);
+
+    try {
+      const res = await fetch(`/api/districts/expand?village=${encodeURIComponent(villageSlug)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ village: villageSlug, title, prompt, emoji }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not expand world');
+      catalog.districts = data.districts;
+      catalog.zones = data.zones;
+      document.getElementById('expand-title').value = '';
+      document.getElementById('expand-prompt').value = '';
+      renderStudioPickers();
+      showStatus('expand-status', `🌍 "${data.district.name}" just joined the world! Swipe right in Live World above to visit it!`, false);
+    } catch (err) {
+      showStatus('expand-status', err.message, true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '✨ Paint & Add New District (~12s)';
+    }
+  }
+
+  function sendAction(action, text, targetId) {
     if (!activeCharId) return;
     fetch(`/api/characters/${encodeURIComponent(activeCharId)}/action?village=${encodeURIComponent(villageSlug)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ village: villageSlug, action, text }),
+      body: JSON.stringify({ village: villageSlug, action, text, targetId }),
     }).catch(() => {});
   }
 
-  function renderPhrases() {
-    const el = document.getElementById('play-phrases');
-    el.innerHTML = '';
-    for (const phrase of catalog.phrases) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'phrase-btn';
-      b.textContent = phrase;
-      b.onclick = () => sendAction('say', phrase);
-      el.appendChild(b);
-    }
-  }
-
   // =========================================================================
-  // WebSocket Live Sync & Event Wiring
+  // WebSockets & Event Wiring
   // =========================================================================
   function connectWs() {
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -573,6 +909,10 @@
     ws.onmessage = (e) => {
       try {
         const msg = JSON.parse(e.data);
+        if (msg.type === 'character:added' && msg.character) {
+          upsertChar(msg.character);
+          if (activeTab === 'play') renderSnowballTargets();
+        }
         if (msg.type === 'character:updated' && msg.character) {
           upsertChar(msg.character);
           if (activeCharId === msg.character.id && activeTab === 'play') {
@@ -586,6 +926,16 @@
             switchTab('studio');
           } else {
             renderKidSwitcher();
+            if (activeTab === 'play') renderSnowballTargets();
+          }
+        }
+        if (msg.type === 'district:added' && msg.zones) {
+          catalog.districts = msg.districts;
+          catalog.zones = msg.zones;
+          renderStudioPickers();
+          if (activeCharId && activeTab === 'play') {
+            const ch = allCharacters.find((c) => c.id === activeCharId);
+            if (ch) renderPlayView(ch);
           }
         }
       } catch (_) {}
@@ -594,21 +944,33 @@
   }
 
   function wireEvents() {
+    document.getElementById('btn-type-person').addEventListener('click', () => setSubjectType('person'));
+    document.getElementById('btn-type-pet').addEventListener('click', () => setSubjectType('pet'));
+
     document.querySelectorAll('.pocket-tab').forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
 
-    document.getElementById('btn-pick-photo').addEventListener('click', () => {
-      document.getElementById('input-photo').click();
+    document.getElementById('btn-open-camera').addEventListener('click', openGuidedCamera);
+    document.getElementById('btn-snap-guided').addEventListener('click', snapGuidedPhoto);
+    document.getElementById('btn-close-camera').addEventListener('click', stopGuidedCamera);
+    document.getElementById('btn-dog-squeak').addEventListener('click', () => window.HolidayVoiceRecorder.playDogSqueaker());
+    document.getElementById('btn-flip-camera').addEventListener('click', () => {
+      camFacing = camFacing === 'user' ? 'environment' : 'user';
+      openGuidedCamera();
     });
 
+    document.getElementById('btn-pick-photo').addEventListener('click', () => {
+      stopGuidedCamera();
+      document.getElementById('input-photo').click();
+    });
     document.getElementById('btn-pick-video').addEventListener('click', () => {
+      stopGuidedCamera();
       document.getElementById('input-video').click();
     });
 
     document.getElementById('input-photo').addEventListener('change', (e) => {
-      const files = [...(e.target.files || [])];
-      for (const f of files) {
+      for (const f of [...(e.target.files || [])]) {
         if (draft.photoItems.length >= 3) break;
         draft.photoItems.push({ file: f, url: URL.createObjectURL(f) });
       }
@@ -627,10 +989,25 @@
       showStatus('studio-status', '🎥 Video added! Nano Banana 3 will sculpt your character from it!', false);
     });
 
-    document.getElementById('btn-forge-char').addEventListener('click', forgeNewCharacter);
+    document.getElementById('btn-studio-voice').addEventListener('click', toggleStudioVoiceRecord);
+    document.getElementById('btn-studio-voice-clear').addEventListener('click', () => {
+      draft.voiceBlob = null;
+      if (draft.voicePreviewUrl) URL.revokeObjectURL(draft.voicePreviewUrl);
+      draft.voicePreviewUrl = null;
+      document.getElementById('studio-voice-audio').style.display = 'none';
+      document.getElementById('btn-studio-voice-clear').style.display = 'none';
+    });
 
-    document.querySelectorAll('.remote-action-btn').forEach((btn) => {
+    document.getElementById('btn-forge-char').addEventListener('click', forgeNewCharacter);
+    document.getElementById('btn-play-record-talk').addEventListener('click', togglePlayVoiceTalk);
+    document.getElementById('btn-expand-world').addEventListener('click', expandWorldDistrict);
+
+    document.querySelectorAll('.remote-action-btn[data-action]').forEach((btn) => {
       btn.addEventListener('click', () => sendAction(btn.dataset.action));
+    });
+
+    document.getElementById('btn-targeted-snowball').addEventListener('click', () => {
+      sendAction('snowball', undefined, snowballTargetId || undefined);
     });
 
     document.getElementById('btn-send-phrase').addEventListener('click', () => {
@@ -643,11 +1020,11 @@
 
     document.getElementById('btn-add-another').addEventListener('click', () => switchTab('studio'));
 
-    document.getElementById('btn-world-sleigh').addEventListener('click', () => {
+    document.getElementById('btn-world-gifts').addEventListener('click', () => {
       fetch(`/api/stage/event?village=${encodeURIComponent(villageSlug)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ village: villageSlug, event: 'sleigh' }),
+        body: JSON.stringify({ village: villageSlug, event: 'gift-drop' }),
       });
     });
 
@@ -668,7 +1045,7 @@
         body: JSON.stringify({ name }),
       });
       const data = await res.json();
-      if (data.tvUrl) {
+      if (data.joinUrl) {
         document.getElementById('new-family-link').innerHTML =
           `✨ Ready! Open <a href="${data.joinUrl}" style="color:#fff7e8;text-decoration:underline">${data.joinUrl}</a>`;
       }
@@ -683,12 +1060,13 @@
     allCharacters = data.state.characters || [];
 
     document.getElementById('booth-party-title').textContent = `🎸 ${data.state.partyTitle}`;
-    document.getElementById('booth-party-sub').textContent = `${data.state.partySubtitle} • Become a Real 1960s Character!`;
+    document.getElementById('booth-party-sub').textContent = `${data.state.partySubtitle} • People & Pets Welcome!`;
     document.getElementById('link-full-tv').href =
       villageSlug === 'langtry-and-friends' ? '/' : `/v/${encodeURIComponent(villageSlug)}`;
+    document.getElementById('link-keepsake').href =
+      villageSlug === 'langtry-and-friends' ? '/keepsake' : `/v/${encodeURIComponent(villageSlug)}/keepsake`;
 
     renderStudioPickers();
-    renderPhrases();
 
     const existingMine = myKidIds.filter((id) => allCharacters.some((c) => c.id === id));
     if (existingMine.length) {
