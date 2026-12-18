@@ -12,6 +12,8 @@ const catalog = require('./lib/catalog');
 const store = require('./lib/store');
 const engine = require('./lib/character-engine');
 const elevenlabs = require('./lib/elevenlabs');
+const feud = require('./lib/feud-engine');
+const feudQuestions = require('./lib/feud-questions');
 
 function getAiStatus() {
   return {
@@ -85,6 +87,7 @@ wss.on('connection', (ws, req) => {
       state: village,
       districts: catalog.getDistrictsForVillage(village),
       zones: catalog.getAllZonesForVillage(village),
+      feud: feud.getPublicState(slug),
       ai: getAiStatus(),
     })
   );
@@ -124,10 +127,12 @@ app.get('/health', (_req, res) => {
   });
 });
 
-// Shareable Village Routes (TV, Mobile Studio, and Keepsake Album!)
+// Shareable Village Routes (TV, Mobile Studio, Holiday Feud Theater, and Keepsake Album!)
 app.get('/v/:slug', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
+app.get('/v/:slug/feud', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 app.get('/v/:slug/join', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'join.html')));
 app.get('/v/:slug/keepsake', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'keepsake.html')));
+app.get('/feud', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 app.get('/join', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'join.html')));
 app.get('/keepsake', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'keepsake.html')));
 
@@ -144,12 +149,13 @@ app.post('/api/villages', (req, res) => {
   res.status(201).json({
     village,
     tvUrl: `${getBaseUrl(req)}/v/${village.slug}`,
+    feudUrl: `${getBaseUrl(req)}/v/${village.slug}/feud`,
     joinUrl: `${getBaseUrl(req)}/v/${village.slug}/join`,
     keepsakeUrl: `${getBaseUrl(req)}/v/${village.slug}/keepsake`,
   });
 });
 
-// Full Village State + Dynamic Districts + Pet & Person Catalog
+// Full Village State + Dynamic Districts + Pet & Person Catalog + Live Holiday Feud State
 app.get('/api/state', (req, res) => {
   const slug = resolveSlug(req);
   const village = store.getVillage(slug);
@@ -158,8 +164,10 @@ app.get('/api/state', (req, res) => {
 
   res.json({
     state: village,
+    feud: feud.getPublicState(slug),
     ai: getAiStatus(),
     tvUrl: isDefault ? baseUrl : `${baseUrl}/v/${slug}`,
+    feudUrl: isDefault ? `${baseUrl}/feud` : `${baseUrl}/v/${slug}/feud`,
     joinUrl: isDefault ? `${baseUrl}/join` : `${baseUrl}/v/${slug}/join`,
     keepsakeUrl: isDefault ? `${baseUrl}/keepsake` : `${baseUrl}/v/${slug}/keepsake`,
     catalog: {
@@ -175,6 +183,7 @@ app.get('/api/state', (req, res) => {
       phrases: catalog.QUICK_PHRASES,
       petPhrases: catalog.PET_PHRASES,
       voicePrompts: catalog.VOICE_PROMPTS,
+      feudCategories: feudQuestions.CATEGORIES,
     },
   });
 });
@@ -1208,6 +1217,302 @@ app.post('/api/host/ai-key', (req, res) => {
   }
   const status = engine.setRuntimeKey(provider, apiKey);
   res.json({ ai: status });
+});
+
+// =========================================================================
+// NORTH POLE NASHVILLE HOLIDAY FEUD (Teen & Adult Family Feud Game Show!)
+// =========================================================================
+function broadcastFeud(slug) {
+  const pub = feud.getPublicState(slug);
+  broadcastToVillage(slug, { type: 'feud:sync', feud: pub });
+  return pub;
+}
+
+app.get('/api/feud', (req, res) => {
+  const slug = resolveSlug(req);
+  res.json({ feud: feud.getPublicState(slug) });
+});
+
+app.get('/api/feud/host-sheet', (req, res) => {
+  const slug = resolveSlug(req);
+  res.json({ hostSheet: feud.getHostSheet(slug), feud: feud.getPublicState(slug) });
+});
+
+app.post('/api/feud/open', (req, res) => {
+  const slug = resolveSlug(req);
+  const village = store.getVillage(slug);
+  feud.openGame(slug, village.characters);
+  res.json({ feud: broadcastFeud(slug) });
+});
+
+app.post('/api/feud/close', (req, res) => {
+  const slug = resolveSlug(req);
+  feud.closeGame(slug);
+  res.json({ feud: broadcastFeud(slug) });
+});
+
+app.post('/api/feud/reset', (req, res) => {
+  const slug = resolveSlug(req);
+  const village = store.getVillage(slug);
+  feud.resetToLobby(slug, village.characters);
+  res.json({ feud: broadcastFeud(slug) });
+});
+
+app.post('/api/feud/config', (req, res) => {
+  const slug = resolveSlug(req);
+  feud.updateConfig(slug, req.body || {});
+  res.json({ feud: broadcastFeud(slug) });
+});
+
+app.post('/api/feud/join-team', (req, res) => {
+  const slug = resolveSlug(req);
+  try {
+    const village = store.getVillage(slug);
+    const charId = req.body?.charId || null;
+    const ch = charId ? village.characters.find((c) => c.id === charId) : null;
+    feud.joinTeam(slug, {
+      teamId: req.body?.teamId,
+      playerId: req.body?.playerId || ch?.id,
+      name: req.body?.name || ch?.name || 'Holiday Guest',
+      charId: ch?.id || null,
+      heroUrl: ch ? (ch.frames && ch.frames.idle) || ch.heroUrl : req.body?.heroUrl || null,
+      subjectType: ch?.subjectType || 'person',
+    });
+    res.json({ feud: broadcastFeud(slug) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.post('/api/feud/leave-team', (req, res) => {
+  const slug = resolveSlug(req);
+  feud.leaveTeam(slug, req.body?.playerId || req.body?.charId);
+  res.json({ feud: broadcastFeud(slug) });
+});
+
+app.post('/api/feud/auto-draft', (req, res) => {
+  const slug = resolveSlug(req);
+  const village = store.getVillage(slug);
+  feud.autoDraftCharacters(slug, village.characters);
+  res.json({ feud: broadcastFeud(slug) });
+});
+
+app.post('/api/feud/start', (req, res) => {
+  const slug = resolveSlug(req);
+  try {
+    feud.startGame(slug, req.body || {});
+    res.json({ feud: broadcastFeud(slug) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.post('/api/feud/next-round', (req, res) => {
+  const slug = resolveSlug(req);
+  try {
+    const g = feud.getGame(slug);
+    if (g.roundNumber >= g.totalRounds) {
+      if (g.fastMoneyEnabled && !g.fastMoney) {
+        feud.startFastMoney(slug);
+      } else {
+        feud.finishGameToVictory(slug);
+      }
+    } else {
+      feud.startNextRound(slug);
+    }
+    res.json({ feud: broadcastFeud(slug) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.post('/api/feud/skip-question', (req, res) => {
+  const slug = resolveSlug(req);
+  feud.skipQuestion(slug);
+  res.json({ feud: broadcastFeud(slug) });
+});
+
+app.post('/api/feud/custom-question', async (req, res) => {
+  const slug = resolveSlug(req);
+  try {
+    const topic = String(req.body?.topic || '').trim();
+    const vibe = String(req.body?.vibe || 'funny teen & adult Nashville Christmas party').trim();
+    const generated = await feudQuestions.generateCustomQuestionWithAI({ topic, vibe });
+    feud.injectCustomQuestion(slug, generated);
+    res.status(201).json({ question: generated, feud: broadcastFeud(slug) });
+  } catch (err) {
+    res.status(400).json({ error: err.message || 'Could not create AI custom survey board' });
+  }
+});
+
+app.post('/api/feud/buzz', (req, res) => {
+  const slug = resolveSlug(req);
+  try {
+    const result = feud.buzzIn(slug, {
+      teamId: req.body?.teamId,
+      playerName: req.body?.playerName,
+      charId: req.body?.charId || null,
+    });
+    res.json({ accepted: result.accepted, feud: broadcastFeud(slug) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.post('/api/feud/reset-buzzer', (req, res) => {
+  const slug = resolveSlug(req);
+  feud.resetBuzzer(slug);
+  res.json({ feud: broadcastFeud(slug) });
+});
+
+app.post('/api/feud/play-or-pass', (req, res) => {
+  const slug = resolveSlug(req);
+  feud.choosePlayOrPass(slug, req.body?.decision === 'pass' ? 'pass' : 'play', req.body?.teamId || null);
+  res.json({ feud: broadcastFeud(slug) });
+});
+
+app.post('/api/feud/guess', async (req, res) => {
+  const slug = resolveSlug(req);
+  try {
+    const result = await feud.submitGuess(slug, {
+      teamId: req.body?.teamId || null,
+      playerName: req.body?.playerName || 'Player',
+      charId: req.body?.charId || null,
+      text: req.body?.text,
+    });
+    res.json({ mode: result.mode, outcome: result.outcome, feud: broadcastFeud(slug) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.post('/api/feud/reveal', (req, res) => {
+  const slug = resolveSlug(req);
+  try {
+    const result = feud.revealAnswer(slug, req.body?.answerIndex, {
+      actorName: req.body?.actorName || null,
+      teamId: req.body?.teamId || null,
+    });
+    res.json({ revealed: result.revealed, feud: broadcastFeud(slug) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.post('/api/feud/strike', (req, res) => {
+  const slug = resolveSlug(req);
+  feud.recordStrike(slug, {
+    actorName: req.body?.actorName || null,
+    guessText: req.body?.guessText || null,
+  });
+  res.json({ feud: broadcastFeud(slug) });
+});
+
+app.post('/api/feud/reveal-all', (req, res) => {
+  const slug = resolveSlug(req);
+  feud.revealAllRemaining(slug);
+  res.json({ feud: broadcastFeud(slug) });
+});
+
+app.post('/api/feud/award-round', (req, res) => {
+  const slug = resolveSlug(req);
+  try {
+    feud.awardRoundToTeam(slug, req.body?.teamId);
+    res.json({ feud: broadcastFeud(slug) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.post('/api/feud/adjust-score', (req, res) => {
+  const slug = resolveSlug(req);
+  try {
+    feud.adjustScore(slug, req.body?.teamId, req.body?.delta);
+    res.json({ feud: broadcastFeud(slug) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.post('/api/feud/fast-money/start', (req, res) => {
+  const slug = resolveSlug(req);
+  feud.startFastMoney(slug, req.body || {});
+  res.json({ feud: broadcastFeud(slug) });
+});
+
+app.post('/api/feud/fast-money/begin-turn', (req, res) => {
+  const slug = resolveSlug(req);
+  try {
+    const playerNum = Number(req.body?.playerNum) === 2 ? 2 : 1;
+    feud.beginFastMoneyTurn(slug, playerNum, { playerName: req.body?.playerName });
+    res.json({ feud: broadcastFeud(slug) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.post('/api/feud/fast-money/answer', async (req, res) => {
+  const slug = resolveSlug(req);
+  try {
+    const result = await feud.submitFastMoneyAnswer(slug, {
+      questionIndex: req.body?.questionIndex,
+      text: req.body?.text,
+    });
+    res.json({ duplicate: result.duplicate, feud: broadcastFeud(slug) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.post('/api/feud/fast-money/finish-turn', (req, res) => {
+  const slug = resolveSlug(req);
+  feud.finishFastMoneyTurn(slug);
+  res.json({ feud: broadcastFeud(slug) });
+});
+
+app.post('/api/feud/fast-money/reveal', (req, res) => {
+  const slug = resolveSlug(req);
+  feud.revealFastMoneyNext(slug, {
+    revealAll: Boolean(req.body?.revealAll),
+    overridePoints: req.body?.overridePoints !== undefined ? req.body.overridePoints : null,
+    playerNum: req.body?.playerNum ? Number(req.body.playerNum) : null,
+    index: req.body?.index !== undefined ? Number(req.body.index) : null,
+  });
+  res.json({ feud: broadcastFeud(slug) });
+});
+
+app.post('/api/feud/finish', (req, res) => {
+  const slug = resolveSlug(req);
+  const g = feud.finishGameToVictory(slug);
+  const winner = g.teams[0].score >= g.teams[1].score ? g.teams[0] : g.teams[1];
+  const fmScore = g.fastMoney
+    ? g.fastMoney.p1Entries.reduce((s, e) => s + e.points, 0) + g.fastMoney.p2Entries.reduce((s, e) => s + e.points, 0)
+    : null;
+  store.recordFeudWinner(slug, {
+    teamName: winner.name,
+    score: winner.score,
+    fastMoneyScore: fmScore,
+    wonGrandPrize: Boolean(g.fastMoney?.wonGrandPrize),
+    members: winner.members.map((m) => m.name),
+  });
+  res.json({ feud: broadcastFeud(slug) });
+});
+
+app.post('/api/feud/react', (req, res) => {
+  const slug = resolveSlug(req);
+  const text = String(req.body?.text || '👏 Good Answer!').trim().slice(0, 40);
+  const teamId = req.body?.teamId || null;
+  const charId = req.body?.charId || null;
+  const playerName = String(req.body?.playerName || 'Crowd').trim().slice(0, 24);
+  broadcastToVillage(slug, {
+    type: 'feud:reaction',
+    teamId,
+    charId,
+    playerName,
+    text,
+    at: Date.now(),
+  });
+  res.json({ ok: true });
 });
 
 server.listen(PORT, '0.0.0.0', () => {

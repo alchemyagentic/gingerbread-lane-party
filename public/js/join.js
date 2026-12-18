@@ -126,6 +126,8 @@
     document.getElementById('view-studio').classList.toggle('is-hidden', tab !== 'studio');
     document.getElementById('view-world').classList.toggle('is-hidden', tab !== 'world');
     document.getElementById('view-play').classList.toggle('is-hidden', tab !== 'play');
+    const feudView = document.getElementById('view-feud');
+    if (feudView) feudView.classList.toggle('is-hidden', tab !== 'feud');
 
     document.querySelectorAll('.pocket-tab').forEach((btn) =>
       btn.classList.toggle('is-active', btn.dataset.tab === tab)
@@ -151,6 +153,7 @@
       }
     }
 
+    if (window.HolidayFeudPhone) window.HolidayFeudPhone.render();
     renderKidSwitcher();
   }
 
@@ -1312,6 +1315,12 @@
             if (activeTab === 'play') renderSnowballTargets();
           }
         }
+        if (msg.type === 'state:sync' && msg.feud && window.HolidayFeudPhone) {
+          window.HolidayFeudPhone.onSync(msg.feud);
+        }
+        if (msg.type === 'feud:sync' && msg.feud && window.HolidayFeudPhone) {
+          window.HolidayFeudPhone.onSync(msg.feud);
+        }
         if (msg.type === 'district:added' && msg.zones) {
           catalog.districts = msg.districts;
           catalog.zones = msg.zones;
@@ -1333,6 +1342,11 @@
     document.querySelectorAll('.pocket-tab').forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
+
+    const feudBanner = document.getElementById('feud-live-banner');
+    if (feudBanner) {
+      feudBanner.addEventListener('click', () => switchTab('feud'));
+    }
 
     document.getElementById('btn-open-camera').addEventListener('click', openGuidedCamera);
     document.getElementById('btn-snap-guided').addEventListener('click', snapGuidedPhoto);
@@ -1465,18 +1479,31 @@
 
     const urlCharId = new URLSearchParams(location.search).get('char');
     const urlChar = urlCharId ? allCharacters.find((c) => c.id === urlCharId) : null;
+    const existingMine = myKidIds.filter((id) => allCharacters.some((c) => c.id === id));
+
     if (urlChar) {
       saveKidId(urlChar.id);
       activeCharId = urlChar.id;
+    } else if (existingMine.length) {
+      activeCharId = existingMine[existingMine.length - 1];
+    }
+
+    if (window.HolidayFeudPhone) {
+      window.HolidayFeudPhone.init({
+        villageSlug,
+        initialFeud: data.feud,
+        getActiveChar: () => allCharacters.find((c) => c.id === activeCharId) || null,
+        getAllChars: () => allCharacters,
+      });
+    }
+
+    const wantedTab = new URLSearchParams(location.search).get('tab');
+    if (wantedTab === 'feud') {
+      switchTab('feud');
+    } else if (activeCharId) {
       switchTab('play');
     } else {
-      const existingMine = myKidIds.filter((id) => allCharacters.some((c) => c.id === id));
-      if (existingMine.length) {
-        activeCharId = existingMine[existingMine.length - 1];
-        switchTab('play');
-      } else {
-        renderKidSwitcher();
-      }
+      renderKidSwitcher();
     }
 
     connectWs();

@@ -1,0 +1,807 @@
+// North Pole Nashville Holiday Feud — Mobile Phone Buzzer, Player Controller & Secret Host MC Console
+
+window.HolidayFeudPhone = (function () {
+  let ctx = {
+    villageSlug: 'langtry-and-friends',
+    getActiveChar: () => null,
+    getAllChars: () => [],
+  };
+
+  let feudState = null;
+  let hostSheet = null;
+  let hostMode = false;
+  let myTeamId = null;
+  let guestName = '';
+  let statusMsg = '';
+  let statusErr = false;
+
+  const TEAM_STORAGE_KEY = () => `holiday_feud_team_${ctx.villageSlug}`;
+  const GUEST_NAME_KEY = () => `holiday_feud_guest_${ctx.villageSlug}`;
+
+  const REACTIONS = [
+    '👏 Good Answer!',
+    '😬 Oof!',
+    '🔥 Steal It!',
+    '🎸 Yeehaw!',
+    '😂 No Way!',
+    '❄️ Brutal!',
+  ];
+
+  function esc(str) {
+    return String(str || '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  }
+
+  function getPlayerIdentity() {
+    const ch = ctx.getActiveChar();
+    if (ch) {
+      return {
+        playerId: ch.id,
+        charId: ch.id,
+        name: ch.name,
+        heroUrl: (ch.frames && ch.frames.idle) || ch.heroUrl || null,
+        subjectType: ch.subjectType || 'person',
+      };
+    }
+    const cleanGuest = (guestName || '').trim() || 'Holiday Guest';
+    return {
+      playerId: `guest-${cleanGuest.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+      charId: null,
+      name: cleanGuest,
+      heroUrl: null,
+      subjectType: 'person',
+    };
+  }
+
+  function syncMyTeamFromState() {
+    if (!feudState) return;
+    const id = getPlayerIdentity();
+    for (const t of feudState.teams || []) {
+      if (t.members.some((m) => (id.charId && m.charId === id.charId) || m.id === id.playerId)) {
+        myTeamId = t.id;
+        return;
+      }
+    }
+  }
+
+  async function api(path, body = {}) {
+    const res = await fetch(`/api/feud/${path}?village=${encodeURIComponent(ctx.villageSlug)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ village: ctx.villageSlug, ...body }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Action failed');
+    if (data.feud) {
+      feudState = data.feud;
+      if (hostMode) await fetchHostSheet();
+      render();
+    }
+    return data;
+  }
+
+  async function fetchHostSheet() {
+    try {
+      const res = await fetch(`/api/feud/host-sheet?village=${encodeURIComponent(ctx.villageSlug)}`);
+      const data = await res.json();
+      if (data.hostSheet) hostSheet = data.hostSheet;
+    } catch (_) {}
+  }
+
+  function setStatus(msg, isErr = false) {
+    statusMsg = msg;
+    statusErr = isErr;
+    const el = document.getElementById('feud-phone-status');
+    if (el) {
+      el.className = msg ? `status-banner is-show ${isErr ? 'is-error' : 'is-ok'}` : 'status-banner';
+      el.textContent = msg || '';
+    }
+  }
+
+  function updateTabBadge() {
+    const dot = document.getElementById('feud-tab-live-dot');
+    if (dot) dot.classList.toggle('is-live', Boolean(feudState?.active));
+    const banner = document.getElementById('feud-live-banner');
+    if (banner) {
+      const activeTabEl = document.querySelector('.pocket-tab.is-active');
+      const onFeudTab = activeTabEl && activeTabEl.dataset.tab === 'feud';
+      banner.classList.toggle('is-hidden', !feudState?.active || onFeudTab);
+    }
+  }
+
+  function render() {
+    updateTabBadge();
+    const root = document.getElementById('feud-phone-root');
+    if (!root) return;
+
+    if (!feudState) {
+      root.innerHTML = '<div style="text-align:center;padding:24px;font-weight:700">Loading North Pole Holiday Feud…</div>';
+      return;
+    }
+
+    syncMyTeamFromState();
+    const ident = getPlayerIdentity();
+    const [t1, t2] = feudState.teams;
+    const myTeam = feudState.teams.find((t) => t.id === myTeamId) || null;
+
+    let html = `
+      <div class="feud-phone-top">
+        <div>
+          <strong style="font-family:var(--font-display);font-size:18px;color:var(--holly-red-dark)">🎯 North Pole Holiday Feud</strong>
+          <div style="font-size:12px;color:var(--ink-soft);font-weight:600">
+            ${feudState.active ? '📡 LIVE on the Big TV!' : 'Teens & Adults • Christmas, Pop Culture, Nashville & Sports'}
+          </div>
+        </div>
+        <button id="fp-toggle-host" type="button" class="btn-festive ${hostMode ? 'btn-brass' : 'btn-cream'}" style="padding:6px 12px;font-size:12px">
+          ${hostMode ? '🎤 Host ON' : '🎤 Host MC'}
+        </button>
+      </div>
+    `;
+
+    // Scoreboard Strip
+    html += `
+      <div class="fp-scoreboard">
+        <div class="fp-score-box team-1${feudState.controllingTeamId === t1.id ? ' is-active' : ''}">
+          <span class="fp-score-name">${t1.emoji} ${esc(t1.name)}</span>
+          <strong class="fp-score-num">${t1.score}</strong>
+        </div>
+        <div class="fp-pot-chip">
+          <small>${feudState.phase === 'fast-money' ? 'FAST $' : feudState.roundNumber ? `RD ${feudState.roundNumber}` : 'LOBBY'}</small>
+          <strong>${feudState.phase === 'fast-money' ? feudState.fastMoney?.totalScore || 0 : feudState.roundPot || 0}</strong>
+        </div>
+        <div class="fp-score-box team-2${feudState.controllingTeamId === t2.id ? ' is-active' : ''}">
+          <span class="fp-score-name">${t2.emoji} ${esc(t2.name)}</span>
+          <strong class="fp-score-num">${t2.score}</strong>
+        </div>
+      </div>
+    `;
+
+    if (!feudState.active) {
+      html += `
+        <div class="fp-card" style="text-align:center">
+          <div style="font-size:38px;margin-bottom:4px">🎸🎄🏈</div>
+          <h3 style="margin:0 0 6px;font-family:var(--font-display);color:var(--holly-red-dark)">Ready for Family Feud?</h3>
+          <p style="margin:0 0 12px;font-size:13px;color:var(--ink-soft)">
+            Launch the 1960s North Pole Opry Game Show right onto the Big TV! Your sculpted village characters automatically step up to the team podiums!
+          </p>
+          <button id="fp-launch-tv" type="button" class="btn-festive btn-brass" style="width:100%;padding:13px;font-size:16px">
+            🎬 Launch Holiday Feud on TV!
+          </button>
+        </div>
+      `;
+    } else if (hostMode) {
+      html += renderHostConsoleHtml();
+    } else {
+      html += renderPlayerControllerHtml(ident, t1, t2, myTeam);
+    }
+
+    html += `<div id="feud-phone-status" class="status-banner${statusMsg ? ` is-show ${statusErr ? 'is-error' : 'is-ok'}` : ''}">${esc(statusMsg)}</div>`;
+    root.innerHTML = html;
+    wireRenderedEvents(ident);
+  }
+
+  function renderPlayerControllerHtml(ident, t1, t2, myTeam) {
+    let out = '';
+
+    // Identity + Team Picker Card
+    out += `
+      <div class="fp-card">
+        <div class="fp-row-between" style="margin-bottom:8px">
+          <span style="font-size:13px;font-weight:700;color:var(--pine-dark)">
+            Playing as: <strong>${ident.charId ? '🧸' : '👤'} ${esc(ident.name)}</strong>
+          </span>
+          ${myTeam ? `<span class="fp-team-badge">${myTeam.emoji} ${esc(myTeam.name)}</span>` : '<span style="font-size:11.5px;color:var(--holly-red)">Pick a team!</span>'}
+        </div>
+        ${
+          !ident.charId
+            ? `<input id="fp-guest-name" class="field-input" style="padding:8px 11px;font-size:13.5px;margin-bottom:8px" maxlength="22" placeholder="Your name (or sculpt a character in Studio!)" value="${esc(guestName)}" />`
+            : ''
+        }
+        <div class="fp-team-grid">
+          <button type="button" class="fp-team-btn t1${myTeamId === t1.id ? ' is-selected' : ''}" data-join-team="${t1.id}">
+            <strong>${t1.emoji} ${esc(t1.name)}</strong>
+            <small>${t1.members.length} on podium</small>
+          </button>
+          <button type="button" class="fp-team-btn t2${myTeamId === t2.id ? ' is-selected' : ''}" data-join-team="${t2.id}">
+            <strong>${t2.emoji} ${esc(t2.name)}</strong>
+            <small>${t2.members.length} on podium</small>
+          </button>
+        </div>
+      </div>
+    `;
+
+    // Lobby Waiting Screen
+    if (feudState.phase === 'lobby') {
+      out += `
+        <div class="fp-card" style="text-align:center">
+          <div style="font-weight:800;font-size:15px;color:var(--holly-red-dark);margin-bottom:6px">
+            ✨ Waiting in the Green Room!
+          </div>
+          <p style="margin:0 0 10px;font-size:13px;color:var(--ink-soft)">
+            Pick your team above! When everyone's ready, start Round 1 right from the TV or tap below!
+          </p>
+          <button id="fp-player-start" type="button" class="btn-festive btn-brass" style="width:100%">
+            🎬 Start Round 1 Face-Off!
+          </button>
+        </div>
+      `;
+      return out;
+    }
+
+    // Current Survey Question Prompt
+    if (feudState.currentQuestion) {
+      const q = feudState.currentQuestion;
+      out += `
+        <div class="fp-question-card">
+          <div class="fp-q-cat">${q.categoryMeta?.emoji || '🎯'} ${esc(q.categoryMeta?.name || 'Survey')} • ${feudState.multiplier > 1 ? `${feudState.multiplier}X POINTS!` : `Round ${feudState.roundNumber}`}</div>
+          <div class="fp-q-prompt">${esc(q.prompt)}</div>
+          <div class="fp-mini-strikes">
+            ${[1, 2, 3].map((n) => `<span class="fp-x${feudState.strikes >= n ? ' is-lit' : ''}">✕</span>`).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // FACE-OFF: GIANT BUZZER!
+    if (feudState.phase === 'faceoff') {
+      const fo = feudState.faceoff;
+      const myTeamBuzzed = myTeamId && fo.buzzedTeamId === myTeamId;
+      const canBuzz =
+        Boolean(myTeamId) &&
+        fo.buzzerOpen &&
+        (!fo.awaitingRebuttal || fo.rebuttalTeamId === myTeamId);
+
+      if (fo.buzzerOpen) {
+        out += `
+          <div class="fp-buzzer-stage">
+            <button id="fp-big-buzzer" type="button" class="fp-big-buzzer"${canBuzz ? '' : ' disabled'}>
+              <span class="fp-buzzer-icon">🔔</span>
+              <span class="fp-buzzer-label">${myTeamId ? 'BUZZ IN!' : 'PICK TEAM FIRST'}</span>
+            </button>
+            <div style="font-size:12px;color:var(--ink-soft);margin-top:8px;font-weight:700">
+              Slam first to steal the Face-Off floor!
+            </div>
+          </div>
+        `;
+      } else if (myTeamBuzzed) {
+        out += `
+          <div class="fp-card fp-highlight-gold">
+            <div style="font-weight:800;font-size:15px;color:var(--holly-red-dark);margin-bottom:6px">
+              ⚡ YOUR TEAM HAS THE FLOOR!
+            </div>
+            <p style="margin:0 0 8px;font-size:12.5px;color:var(--ink-soft)">
+              Shout your answer out loud OR type it below!
+            </p>
+            <form id="fp-guess-form" class="fp-guess-row">
+              <input id="fp-guess-input" class="field-input" placeholder="Type your guess..." autocomplete="off" />
+              <button type="submit" class="btn-festive btn-brass">Send 🎯</button>
+            </form>
+          </div>
+        `;
+      } else {
+        out += `
+          <div class="fp-card" style="text-align:center">
+            <strong style="color:var(--holly-red-dark)">⚡ ${esc(fo.buzzedPlayer?.name || 'Other team')} buzzed in first!</strong>
+            <div style="font-size:12.5px;color:var(--ink-soft);margin-top:4px">Watch the Big TV — you may get a rebuttal shot!</div>
+          </div>
+        `;
+      }
+    }
+
+    // PLAY OR PASS!
+    if (feudState.phase === 'play-or-pass') {
+      const wonFaceoff = myTeamId && feudState.faceoff.winnerTeamId === myTeamId;
+      out += `
+        <div class="fp-card fp-highlight-gold" style="text-align:center">
+          <strong style="font-size:15px;color:var(--holly-red-dark)">
+            ${wonFaceoff ? '🎯 YOU WON THE FACE-OFF!' : '🎯 Face-Off Decided!'}
+          </strong>
+          ${
+            wonFaceoff
+              ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">
+                   <button id="fp-btn-play" type="button" class="btn-festive btn-pine">🔥 PLAY</button>
+                   <button id="fp-btn-pass" type="button" class="btn-festive btn-brass">🎁 PASS</button>
+                 </div>`
+              : `<div style="font-size:13px;color:var(--ink-soft);margin-top:4px">Waiting on Play or Pass decision…</div>`
+          }
+        </div>
+      `;
+    }
+
+    // MAIN PLAYING PHASE!
+    if (feudState.phase === 'playing') {
+      const myTurn = myTeamId && feudState.controllingTeamId === myTeamId;
+      if (myTurn) {
+        out += `
+          <div class="fp-card fp-highlight-gold">
+            <div style="font-weight:800;font-size:14.5px;color:var(--pine-dark);margin-bottom:6px">
+              🔥 Your Team Controls the Board! (${feudState.roundPot} pts in bank)
+            </div>
+            <form id="fp-guess-form" class="fp-guess-row">
+              <input id="fp-guess-input" class="field-input" placeholder="Type your guess..." autocomplete="off" />
+              <button type="submit" class="btn-festive btn-brass">Guess 🎯</button>
+            </form>
+          </div>
+        `;
+      } else {
+        out += `
+          <div class="fp-card" style="text-align:center">
+            <strong style="color:var(--ink-brown)">🤫 Huddle Up &amp; Prep Your Steal!</strong>
+            <div style="font-size:12.5px;color:var(--ink-soft);margin-top:4px">
+              If they hit 3 strikes, your team gets ONE shot to steal <strong>${feudState.roundPot} points</strong>!
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    // STEAL PHASE!
+    if (feudState.phase === 'steal') {
+      const isStealer = myTeamId && feudState.stealingTeamId === myTeamId;
+      if (isStealer) {
+        out += `
+          <div class="fp-card fp-highlight-steal">
+            <div style="font-weight:900;font-size:16px;color:#fff;margin-bottom:5px">
+              🔥 ONE SHOT TO STEAL ${feudState.roundPot} POINTS!!
+            </div>
+            <p style="margin:0 0 9px;font-size:12.5px;color:rgba(255,247,232,0.92)">
+              Agree on ONE answer with your team and lock it in!
+            </p>
+            <form id="fp-guess-form" class="fp-guess-row">
+              <input id="fp-guess-input" class="field-input" placeholder="Your team's STEAL answer..." autocomplete="off" />
+              <button type="submit" class="btn-festive btn-brass">STEAL! 🔥</button>
+            </form>
+          </div>
+        `;
+      } else {
+        out += `
+          <div class="fp-card" style="text-align:center">
+            <strong style="color:var(--holly-red-dark)">😬 Hold Your Breath!</strong>
+            <div style="font-size:13px;color:var(--ink-soft);margin-top:4px">The other team is attempting a steal!</div>
+          </div>
+        `;
+      }
+    }
+
+    // ROUND END!
+    if (feudState.phase === 'round-end') {
+      out += `
+        <div class="fp-card" style="text-align:center">
+          <strong style="font-size:15px;color:var(--pine-dark)">${esc(feudState.roundSummaryText || 'Round Complete!')}</strong>
+          <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px">
+            ${!feudState.allRevealed ? '<button id="fp-rev-all" type="button" class="btn-festive btn-cream" style="font-size:13px">👀 Reveal All</button>' : ''}
+            <button id="fp-next-rd" type="button" class="btn-festive btn-brass" style="font-size:13.5px">
+              ${feudState.roundNumber >= feudState.totalRounds ? '⚡ Finale!' : '➡️ Next Round'}
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    // FAST MONEY PHONE KEYPAD!
+    if (feudState.phase === 'fast-money' && feudState.fastMoney) {
+      const fm = feudState.fastMoney;
+      const isRunning = fm.stage === 'p1-running' || fm.stage === 'p2-running';
+      const activeQ = fm.questions[fm.activeIndex];
+      out += `
+        <div class="fp-card fp-highlight-gold">
+          <div style="font-weight:900;font-size:15px;color:var(--holly-red-dark);margin-bottom:4px">
+            ⚡ FAST MONEY — ${esc(fm.teamName)} (${fm.totalScore} / 200)
+          </div>
+          ${
+            isRunning && activeQ
+              ? `<div style="font-weight:700;font-size:14px;margin-bottom:8px">Q${fm.activeIndex + 1}/5: ${esc(activeQ.prompt)}</div>
+                 <form id="fp-fm-form" class="fp-guess-row">
+                   <input id="fp-fm-input" class="field-input" placeholder="Fast answer (or 'pass')..." autocomplete="off" />
+                   <button type="submit" class="btn-festive btn-brass">Lock ↵</button>
+                 </form>`
+              : `<div style="font-size:13px;color:var(--ink-soft)">Watch the Big TV for Fast Money reveals!</div>`
+          }
+        </div>
+      `;
+    }
+
+    // VICTORY!
+    if (feudState.phase === 'victory') {
+      out += `
+        <div class="fp-card" style="text-align:center">
+          <div style="font-size:40px">🏆</div>
+          <strong style="font-size:16px;color:var(--holly-red-dark)">${esc(feudState.lastEvent?.message || 'Champions Crowned!')}</strong>
+          <div style="margin-top:10px">
+            <button id="fp-play-again" type="button" class="btn-festive btn-brass">🔄 Play Again!</button>
+          </div>
+        </div>
+      `;
+    }
+
+    // Live Crowd Cheer / Heckle Reaction Bubbles (Pop right above your character on TV!)
+    if (feudState.phase !== 'lobby') {
+      out += `
+        <div class="fp-card">
+          <div style="font-size:12px;font-weight:800;color:var(--pine-dark);margin-bottom:7px">
+            💬 Pop a Reaction Bubble Above Your Character on TV!
+          </div>
+          <div class="fp-react-grid">
+            ${REACTIONS.map((r) => `<button type="button" class="fp-react-btn" data-react="${esc(r)}">${esc(r)}</button>`).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    return out;
+  }
+
+  // =========================================================================
+  // SECRET STEVE HARVEY HOST / MC CUE-CARD CONSOLE (Phone Only!)
+  // =========================================================================
+  function renderHostConsoleHtml() {
+    const [t1, t2] = feudState.teams;
+    let out = `
+      <div class="fp-host-banner">
+        <strong>🎤 HOST MC CUE CARD — KEEP SCREEN HIDDEN FROM PLAYERS!</strong>
+      </div>
+    `;
+
+    // Pending Phone Guess Suggestion (in Live Host MC Mode!)
+    if (hostSheet?.pendingGuess) {
+      const pg = hostSheet.pendingGuess;
+      out += `
+        <div class="fp-card fp-highlight-gold">
+          <div style="font-size:12px;font-weight:800;color:var(--holly-red-dark)">INCOMING PLAYER GUESS:</div>
+          <div style="font-size:16px;font-weight:900;margin:3px 0">${esc(pg.playerName)}: “${esc(pg.text)}”</div>
+          ${
+            pg.suggestedIndex >= 0
+              ? `<div style="font-size:12.5px;color:var(--pine-dark);font-weight:700;margin-bottom:7px">
+                   ✨ Suggested Match: #${pg.suggestedIndex + 1} ${esc(pg.suggestedText)}
+                 </div>
+                 <div style="display:flex;gap:7px">
+                   <button type="button" class="btn-festive btn-pine" style="flex:1;padding:8px" data-host-reveal="${pg.suggestedIndex}">✅ Flip #${pg.suggestedIndex + 1}!</button>
+                   <button type="button" class="btn-festive" style="flex:1;padding:8px" id="fh-reject-strike">❌ Strike!</button>
+                 </div>`
+              : `<button type="button" class="btn-festive" style="width:100%;padding:8px;margin-top:6px" id="fh-reject-strike">❌ Not on Board — STRIKE!</button>`
+          }
+        </div>
+      `;
+    }
+
+    if (feudState.phase === 'lobby') {
+      out += `
+        <div class="fp-card">
+          <div style="font-weight:800;margin-bottom:8px;color:var(--holly-red-dark)">Host Setup Controls</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
+            <button id="fh-draft" type="button" class="btn-festive btn-pine" style="font-size:13px">🎲 Auto-Draft Cast</button>
+            <button id="fh-mode-toggle" type="button" class="btn-festive btn-cream" style="font-size:12.5px">
+              Mode: ${feudState.judgeMode === 'host' ? '🎤 Manual MC' : '🤖 Auto-Judge'}
+            </button>
+          </div>
+          <button id="fh-start" type="button" class="btn-festive btn-brass" style="width:100%;padding:13px">
+            🎬 Start Round 1 Face-Off!
+          </button>
+        </div>
+      `;
+    } else if (feudState.phase === 'fast-money' && feudState.fastMoney) {
+      const fm = feudState.fastMoney;
+      out += `
+        <div class="fp-card">
+          <div style="font-weight:900;color:var(--holly-red-dark);margin-bottom:8px">⚡ Fast Money Host Controls (${fm.totalScore}/200)</div>
+          <div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:10px">
+            ${fm.stage === 'intro' ? `<button id="fh-fm-p1" type="button" class="btn-festive btn-brass">⏱️ Start ${esc(fm.player1Name)} (20s)</button>` : ''}
+            ${fm.stage === 'p2-ready' ? `<button id="fh-fm-p2" type="button" class="btn-festive btn-brass">⏱️ Start ${esc(fm.player2Name)} (25s)</button>` : ''}
+            ${fm.stage === 'p1-running' || fm.stage === 'p2-running' ? `<button id="fh-fm-stop" type="button" class="btn-festive">⏹ End Clock</button>` : ''}
+            ${fm.stage === 'p1-reveal' || fm.stage === 'p2-reveal' ? `<button id="fh-fm-rev1" type="button" class="btn-festive btn-brass">✨ Reveal Next</button><button id="fh-fm-revall" type="button" class="btn-festive btn-cream">Reveal All</button>` : ''}
+            ${fm.stage === 'complete' ? `<button id="fh-finish" type="button" class="btn-festive btn-brass">🏆 Trophy Ceremony!</button>` : ''}
+          </div>
+          ${
+            fm.stage === 'p1-running' || fm.stage === 'p2-running'
+              ? `<div style="font-weight:700;font-size:13px;margin-bottom:6px">Q${fm.activeIndex + 1}: ${esc(fm.questions[fm.activeIndex]?.prompt)}</div>
+                 <form id="fp-fm-form" class="fp-guess-row">
+                   <input id="fp-fm-input" class="field-input" placeholder="Enter spoken answer..." autocomplete="off" />
+                   <button type="submit" class="btn-festive btn-brass">Lock</button>
+                 </form>`
+              : ''
+          }
+          ${
+            hostSheet?.fastMoneyAnswers
+              ? `<div style="margin-top:10px;font-size:12px">
+                  ${hostSheet.fastMoneyAnswers
+                    .map(
+                      (q) =>
+                        `<div style="margin-bottom:6px;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,0.65)">
+                          <strong>Q${q.index + 1}: ${esc(q.prompt)}</strong><br/>
+                          <span style="color:var(--ink-soft)">${q.answers.map((a) => `${esc(a.text)} (${a.points})`).join(' • ')}</span>
+                        </div>`
+                    )
+                    .join('')}
+                 </div>`
+              : ''
+          }
+        </div>
+      `;
+    } else if (hostSheet?.currentQuestion) {
+      const q = hostSheet.currentQuestion;
+      out += `
+        <div class="fp-card">
+          <div style="font-weight:900;font-size:15px;color:var(--holly-red-dark);margin-bottom:3px">${esc(q.prompt)}</div>
+          ${q.hostQuip ? `<div style="font-size:12px;font-style:italic;color:var(--ink-soft);margin-bottom:8px">“${esc(q.hostQuip)}”</div>` : ''}
+          <div class="fh-answer-list">
+            ${q.answers
+              .map(
+                (a) => `
+              <button type="button" class="fh-answer-btn${a.revealed ? ' is-revealed' : ''}" data-host-reveal="${a.index}"${a.revealed ? ' disabled' : ''}>
+                <span><strong>#${a.index + 1}</strong> ${esc(a.text)}</span>
+                <span class="fh-pts">${a.revealed ? '✓ ' : ''}${a.points}</span>
+              </button>`
+              )
+              .join('')}
+          </div>
+
+          <div class="fh-actions-grid" style="margin-top:10px">
+            <button id="fh-strike" type="button" class="btn-festive" style="grid-column:span 2;padding:12px;font-size:16px">❌ STRIKE! (${feudState.strikes}/3)</button>
+            ${feudState.phase === 'faceoff' ? '<button id="fh-reset-buzz" type="button" class="btn-festive btn-cream" style="font-size:12.5px">🔔 Reset Buzzer</button>' : ''}
+            ${
+              feudState.phase === 'play-or-pass' || feudState.phase === 'faceoff'
+                ? `<button id="fh-give-t1" type="button" class="btn-festive btn-pine" style="font-size:12px">▶ ${esc(t1.name)} Plays</button>
+                   <button id="fh-give-t2" type="button" class="btn-festive btn-pine" style="font-size:12px">▶ ${esc(t2.name)} Plays</button>`
+                : ''
+            }
+            <button id="fh-reveal-all" type="button" class="btn-festive btn-cream" style="font-size:12.5px">👀 Reveal All</button>
+            <button id="fh-skip" type="button" class="btn-festive btn-cream" style="font-size:12.5px">🔀 Skip Q</button>
+            ${feudState.phase === 'round-end' ? '<button id="fh-next-rd" type="button" class="btn-festive btn-brass" style="grid-column:span 2">➡️ Next Round / Finale</button>' : ''}
+          </div>
+        </div>
+      `;
+    } else if (feudState.phase === 'victory') {
+      out += `
+        <div class="fp-card" style="text-align:center">
+          <button id="fh-reset-lobby" type="button" class="btn-festive btn-brass" style="width:100%">🔄 Start Fresh Game</button>
+        </div>
+      `;
+    }
+
+    // AI Custom Topic Creator right on Host's phone!
+    if (feudState.aiQuestionEnabled) {
+      out += `
+        <div class="fp-card">
+          <div style="font-weight:800;font-size:13.5px;color:var(--pine-dark);margin-bottom:6px">✨ AI Custom Survey Board (Live!)</div>
+          <div class="fp-guess-row">
+            <input id="fh-ai-topic" class="field-input" style="font-size:13px;padding:8px 10px" placeholder="e.g. Langtry Family, Preds, 2026..." />
+            <button id="fh-ai-create" type="button" class="btn-festive btn-brass" style="font-size:12.5px;padding:8px 12px">Create ✨</button>
+          </div>
+        </div>
+      `;
+    }
+
+    // Quick Host Score & Stage Reset Footer
+    out += `
+      <div class="fp-card" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center">
+        <button id="fh-fast-money" type="button" class="btn-festive btn-cream" style="font-size:12px;padding:6px 10px">⚡ Fast Money</button>
+        <button id="fh-reset-lobby2" type="button" class="btn-festive btn-cream" style="font-size:12px;padding:6px 10px">⚙️ Lobby</button>
+        <button id="fh-close-tv" type="button" class="btn-festive btn-cream" style="font-size:12px;padding:6px 10px">🎄 Exit to Village</button>
+      </div>
+    `;
+
+    return out;
+  }
+
+  function wireRenderedEvents(ident) {
+    const hostToggle = document.getElementById('fp-toggle-host');
+    if (hostToggle) {
+      hostToggle.onclick = async () => {
+        if (!hostMode) {
+          hostMode = true;
+          await fetchHostSheet();
+        } else {
+          hostMode = false;
+        }
+        render();
+      };
+    }
+
+    const launchBtn = document.getElementById('fp-launch-tv');
+    if (launchBtn) {
+      launchBtn.onclick = () => api('open').catch((e) => setStatus(e.message, true));
+    }
+
+    const guestInp = document.getElementById('fp-guest-name');
+    if (guestInp) {
+      guestInp.oninput = () => {
+        guestName = guestInp.value;
+        try { localStorage.setItem(GUEST_NAME_KEY(), guestName); } catch (_) {}
+      };
+    }
+
+    document.querySelectorAll('[data-join-team]').forEach((btn) => {
+      btn.onclick = async () => {
+        const teamId = btn.dataset.joinTeam;
+        const id = getPlayerIdentity();
+        try {
+          myTeamId = teamId;
+          try { localStorage.setItem(TEAM_STORAGE_KEY(), teamId); } catch (_) {}
+          await api('join-team', {
+            teamId,
+            playerId: id.playerId,
+            charId: id.charId,
+            name: id.name,
+            heroUrl: id.heroUrl,
+            subjectType: id.subjectType,
+          });
+          setStatus('');
+        } catch (err) {
+          setStatus(err.message, true);
+        }
+      };
+    });
+
+    const pStart = document.getElementById('fp-player-start');
+    if (pStart) pStart.onclick = () => api('start').catch((e) => setStatus(e.message, true));
+
+    // Giant Red Face-Off Buzzer!
+    const bigBuzz = document.getElementById('fp-big-buzzer');
+    if (bigBuzz) {
+      bigBuzz.onclick = async () => {
+        if (navigator.vibrate) navigator.vibrate(65);
+        const id = getPlayerIdentity();
+        try {
+          const res = await api('buzz', { teamId: myTeamId, playerName: id.name, charId: id.charId });
+          if (res.accepted) setStatus('⚡ YOU BUZZED IN FIRST! Shout or type your guess!', false);
+          else setStatus('Too slow — someone beat you to the buzzer!', true);
+        } catch (err) {
+          setStatus(err.message, true);
+        }
+      };
+    }
+
+    const playBtn = document.getElementById('fp-btn-play');
+    if (playBtn) playBtn.onclick = () => api('play-or-pass', { decision: 'play' }).catch((e) => setStatus(e.message, true));
+    const passBtn = document.getElementById('fp-btn-pass');
+    if (passBtn) passBtn.onclick = () => api('play-or-pass', { decision: 'pass' }).catch((e) => setStatus(e.message, true));
+
+    const guessForm = document.getElementById('fp-guess-form');
+    if (guessForm) {
+      guessForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const inp = document.getElementById('fp-guess-input');
+        const text = inp.value.trim();
+        if (!text) return;
+        inp.value = '';
+        const id = getPlayerIdentity();
+        try {
+          const res = await api('guess', { teamId: myTeamId, playerName: id.name, charId: id.charId, text });
+          if (res.outcome === 'hit') setStatus('🎉 ON THE BOARD!!', false);
+          else if (res.outcome === 'strike') setStatus('❌ Not on the board!', true);
+          else if (res.outcome === 'duplicate') setStatus('🔁 Already up there — try another!', true);
+          else setStatus('🎤 Sent to the Host!', false);
+        } catch (err) {
+          setStatus(err.message, true);
+        }
+      };
+    }
+
+    const fmForm = document.getElementById('fp-fm-form');
+    if (fmForm) {
+      fmForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const inp = document.getElementById('fp-fm-input');
+        const text = inp.value.trim();
+        if (!text) return;
+        inp.value = '';
+        try {
+          const res = await api('fast-money/answer', { text });
+          if (res.duplicate) setStatus('🚨 UH-UH! Player 1 already said that — try another!', true);
+          else setStatus('');
+        } catch (err) {
+          setStatus(err.message, true);
+        }
+      };
+    }
+
+    const revAll = document.getElementById('fp-rev-all');
+    if (revAll) revAll.onclick = () => api('reveal-all').catch(() => {});
+    const nextRd = document.getElementById('fp-next-rd');
+    if (nextRd) nextRd.onclick = () => api('next-round').catch(() => {});
+    const playAgain = document.getElementById('fp-play-again');
+    if (playAgain) playAgain.onclick = () => api('reset').catch(() => {});
+
+    // Live Crowd Reactions
+    document.querySelectorAll('[data-react]').forEach((btn) => {
+      btn.onclick = () => {
+        const id = getPlayerIdentity();
+        api('react', {
+          teamId: myTeamId || 'team-1',
+          charId: id.charId,
+          playerName: id.name,
+          text: btn.dataset.react,
+        }).catch(() => {});
+      };
+    });
+
+    // Host Console Controls
+    document.querySelectorAll('[data-host-reveal]').forEach((btn) => {
+      btn.onclick = () => api('reveal', { answerIndex: Number(btn.dataset.hostReveal) }).catch((e) => setStatus(e.message, true));
+    });
+    const fhStrike = document.getElementById('fh-strike');
+    if (fhStrike) fhStrike.onclick = () => api('strike').catch(() => {});
+    const fhReject = document.getElementById('fh-reject-strike');
+    if (fhReject) fhReject.onclick = () => api('strike', { guessText: hostSheet?.pendingGuess?.text }).catch(() => {});
+    const fhResetBuzz = document.getElementById('fh-reset-buzz');
+    if (fhResetBuzz) fhResetBuzz.onclick = () => api('reset-buzzer').catch(() => {});
+    const fhGiveT1 = document.getElementById('fh-give-t1');
+    if (fhGiveT1) fhGiveT1.onclick = () => api('play-or-pass', { decision: 'play', teamId: 'team-1' }).catch(() => {});
+    const fhGiveT2 = document.getElementById('fh-give-t2');
+    if (fhGiveT2) fhGiveT2.onclick = () => api('play-or-pass', { decision: 'play', teamId: 'team-2' }).catch(() => {});
+    const fhRevAll = document.getElementById('fh-reveal-all');
+    if (fhRevAll) fhRevAll.onclick = () => api('reveal-all').catch(() => {});
+    const fhSkip = document.getElementById('fh-skip');
+    if (fhSkip) fhSkip.onclick = () => api('skip-question').catch(() => {});
+    const fhNextRd = document.getElementById('fh-next-rd');
+    if (fhNextRd) fhNextRd.onclick = () => api('next-round').catch(() => {});
+    const fhDraft = document.getElementById('fh-draft');
+    if (fhDraft) fhDraft.onclick = () => api('auto-draft').catch(() => {});
+    const fhStart = document.getElementById('fh-start');
+    if (fhStart) fhStart.onclick = () => api('start').catch(() => {});
+    const fhMode = document.getElementById('fh-mode-toggle');
+    if (fhMode) {
+      fhMode.onclick = () =>
+        api('config', { judgeMode: feudState.judgeMode === 'host' ? 'hybrid' : 'host' }).catch(() => {});
+    }
+    const fhFm = document.getElementById('fh-fast-money');
+    if (fhFm) fhFm.onclick = () => api('fast-money/start').catch(() => {});
+    const fhFmP1 = document.getElementById('fh-fm-p1');
+    if (fhFmP1) fhFmP1.onclick = () => api('fast-money/begin-turn', { playerNum: 1 }).catch(() => {});
+    const fhFmP2 = document.getElementById('fh-fm-p2');
+    if (fhFmP2) fhFmP2.onclick = () => api('fast-money/begin-turn', { playerNum: 2 }).catch(() => {});
+    const fhFmStop = document.getElementById('fh-fm-stop');
+    if (fhFmStop) fhFmStop.onclick = () => api('fast-money/finish-turn').catch(() => {});
+    const fhFmRev1 = document.getElementById('fh-fm-rev1');
+    if (fhFmRev1) fhFmRev1.onclick = () => api('fast-money/reveal', { revealAll: false }).catch(() => {});
+    const fhFmRevAll = document.getElementById('fh-fm-revall');
+    if (fhFmRevAll) fhFmRevAll.onclick = () => api('fast-money/reveal', { revealAll: true }).catch(() => {});
+    const fhFinish = document.getElementById('fh-finish');
+    if (fhFinish) fhFinish.onclick = () => api('finish').catch(() => {});
+
+    for (const id of ['fh-reset-lobby', 'fh-reset-lobby2']) {
+      const el = document.getElementById(id);
+      if (el) el.onclick = () => api('reset').catch(() => {});
+    }
+    const fhClose = document.getElementById('fh-close-tv');
+    if (fhClose) fhClose.onclick = () => api('close').catch(() => {});
+
+    const fhAiBtn = document.getElementById('fh-ai-create');
+    if (fhAiBtn) {
+      fhAiBtn.onclick = async () => {
+        const topic = document.getElementById('fh-ai-topic')?.value.trim();
+        if (!topic) return setStatus('Type a topic first!', true);
+        fhAiBtn.disabled = true;
+        setStatus('✨ Gemini is crafting your custom Family Feud board (~3s)...', false);
+        try {
+          await api('custom-question', { topic });
+          setStatus('✨ Custom AI Survey Board is LIVE on the TV!', false);
+        } catch (err) {
+          setStatus(err.message, true);
+        } finally {
+          fhAiBtn.disabled = false;
+        }
+      };
+    }
+  }
+
+  async function onSync(nextFeud) {
+    if (!nextFeud) return;
+    feudState = nextFeud;
+    if (hostMode) await fetchHostSheet();
+    render();
+  }
+
+  function init(options) {
+    ctx = { ...ctx, ...options };
+    try {
+      myTeamId = localStorage.getItem(TEAM_STORAGE_KEY()) || null;
+      guestName = localStorage.getItem(GUEST_NAME_KEY()) || '';
+    } catch (_) {}
+    if (options.initialFeud) {
+      feudState = options.initialFeud;
+      render();
+    }
+  }
+
+  return { init, onSync, render };
+})();

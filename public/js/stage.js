@@ -270,7 +270,7 @@
         panel.innerHTML = `
           <div class="glow-spot glow-marquee"></div>
           <div class="glow-spot glow-opry-stage"></div>
-          <button id="hotspot-marquee" class="hotspot" type="button"><span class="hotspot-tip">✨ Welcome to North Pole Opry!</span></button>
+          <button id="hotspot-marquee" class="hotspot" type="button"><span class="hotspot-tip">🎯 Step Inside for Holiday Feud!</span></button>
           <button id="hotspot-opry" class="hotspot" type="button"><span class="hotspot-tip">🎸 Start Nashville Opry Jam!</span></button>
         `;
       } else if (d.id === 'ranch') {
@@ -372,7 +372,11 @@
       marquee.onclick = () => {
         window.HolidayAudio.playArrival();
         spawnSparkleBurst(49, 48, 28);
-        showBanner(`🎸 Welcome to ${appState?.partyTitle || 'Langtry & Friends'} at the North Pole Opry! ✨`, 3400);
+        if (!isEmbed && window.HolidayFeudStage) {
+          window.HolidayFeudStage.open().catch(() => {});
+        } else {
+          showBanner(`🎸 Welcome to ${appState?.partyTitle || 'Langtry & Friends'} at the North Pole Opry! ✨`, 3400);
+        }
       };
     }
 
@@ -461,7 +465,11 @@
     if (enabled) {
       showBanner('🎬 Hands-Free TV Auto-Director Active!', 2600);
       directorTimer = setInterval(() => {
-        if (isInterior || !document.getElementById('modal-premiere').classList.contains('is-hidden')) return;
+        if (
+          isInterior ||
+          (window.HolidayFeudStage && window.HolidayFeudStage.isActive()) ||
+          !document.getElementById('modal-premiere').classList.contains('is-hidden')
+        ) return;
         directorCycles++;
         goToDistrict((activeDistrict + 1) % Math.max(1, districts.length), { quiet: true });
         if (directorCycles % 5 === 0) triggerGiftDrop();
@@ -1220,6 +1228,17 @@
       for (const id of [...charDomMap.keys()]) if (!validIds.has(id)) removeCharacterDom(id);
       for (const ch of appState.characters) renderCharacter(ch);
       updateGuestCounters();
+      if (msg.feud && !isEmbed && window.HolidayFeudStage) window.HolidayFeudStage.onSync(msg.feud);
+      return;
+    }
+
+    if (msg.type === 'feud:sync' && msg.feud) {
+      if (!isEmbed && window.HolidayFeudStage) window.HolidayFeudStage.onSync(msg.feud);
+      return;
+    }
+
+    if (msg.type === 'feud:reaction') {
+      if (!isEmbed && window.HolidayFeudStage) window.HolidayFeudStage.onReaction(msg);
       return;
     }
 
@@ -1266,6 +1285,7 @@
                 : null;
       renderCharacter(msg.character, { celebrateText });
       updateGuestCounters();
+      if (!isEmbed && window.HolidayFeudStage) window.HolidayFeudStage.refreshCast();
 
       // Auto-Premiere Talking / Living Holiday Movie on the Big TV!
       if (msg.premiereVideo && !isEmbed) {
@@ -1322,6 +1342,11 @@
 
     document.getElementById('qr-badge').addEventListener('click', () => openModal('modal-qr'));
     document.getElementById('btn-show-big-qr').addEventListener('click', () => openModal('modal-qr'));
+    document.getElementById('btn-feud').addEventListener('click', () => {
+      setAutoDirector(false);
+      window.HolidayAudio.playArrival();
+      if (window.HolidayFeudStage) window.HolidayFeudStage.open().catch(() => {});
+    });
     document.getElementById('btn-gifts').addEventListener('click', () => fireStageEvent('gift-drop', triggerGiftDrop));
     document.getElementById('btn-opry-jam').addEventListener('click', () => fireStageEvent('opry-jam', triggerOpryJam));
     document.getElementById('btn-snowball').addEventListener('click', () => fireStageEvent('snowball-fight', triggerSnowballFight));
@@ -1439,6 +1464,21 @@
     updateAiStatusUi();
     for (const ch of appState.characters) renderCharacter(ch);
     updateGuestCounters();
+
+    if (!isEmbed && window.HolidayFeudStage) {
+      window.HolidayFeudStage.init({
+        villageSlug,
+        isEmbed,
+        openQrModal: () => openModal('modal-qr'),
+        spawnSparkles: spawnSparkleBurst,
+        getCharacters: () => appState?.characters || [],
+      });
+      if (data.feud) window.HolidayFeudStage.onSync(data.feud);
+      if (/\/feud\/?$/.test(location.pathname) && !data.feud?.active) {
+        window.HolidayFeudStage.open().catch(() => {});
+      }
+    }
+
     connectWs();
   }
 

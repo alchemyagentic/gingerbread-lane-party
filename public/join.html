@@ -6,8 +6,8 @@
     <title>Langtry &amp; Friends — Holiday Character Studio &amp; World</title>
     <meta name="description" content="Transform family, kids, and dogs into real 1960s Rankin/Bass stop-motion characters with talking lip-sync, 3D toys, and an expanding Nashville holiday world!" />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>" />
-    <link rel="stylesheet" href="/css/theme.css?v=4" />
-    <link rel="stylesheet" href="/css/join.css?v=7" />
+    <link rel="stylesheet" href="/css/theme.css?v=5" />
+    <link rel="stylesheet" href="/css/join.css?v=8" />
     <script type="module" src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"></script>
   </head>
   <body class="join-page">
@@ -16,6 +16,11 @@
         <h1 id="booth-party-title">🎸 Langtry &amp; Friends</h1>
         <p id="booth-party-sub">North Pole Nashville • People, Kids &amp; Dogs Welcome!</p>
       </header>
+
+      <div id="feud-live-banner" class="feud-live-banner is-hidden" role="button" tabindex="0">
+        <span>🎯 Holiday Feud is LIVE on TV!</span>
+        <span style="text-decoration: underline">Grab Buzzer →</span>
+      </div>
 
       <div id="kid-switcher" class="kid-switcher"></div>
 
@@ -389,6 +394,13 @@
             <button id="btn-add-another" class="btn-festive" style="width: 100%" type="button">➕ Add Another Person or Dog 🐾</button>
           </div>
         </section>
+
+        <!-- =======================================================
+             TAB 4: NORTH POLE HOLIDAY FEUD (BUZZER + HOST MC!)
+             ======================================================= -->
+        <section id="view-feud" class="card-body view-panel is-hidden">
+          <div id="feud-phone-root"></div>
+        </section>
       </main>
 
       <!-- Shareable Family Village Creator -->
@@ -408,15 +420,20 @@
           <span class="tab-ico">✨</span><span>Studio</span>
         </button>
         <button class="pocket-tab" data-tab="world" type="button">
-          <span class="tab-ico">🌍</span><span>Live World</span>
+          <span class="tab-ico">🌍</span><span>World</span>
         </button>
         <button class="pocket-tab" data-tab="play" type="button">
-          <span class="tab-ico">🎮</span><span>My Character</span>
+          <span class="tab-ico">🎮</span><span>Character</span>
+        </button>
+        <button class="pocket-tab" data-tab="feud" type="button">
+          <span id="feud-tab-live-dot" class="tab-live-dot"></span>
+          <span class="tab-ico">🎯</span><span>Feud</span>
         </button>
       </div>
     </nav>
 
     <script src="/js/wav-recorder.js?v=5"></script>
-    <script src="/js/join.js?v=8"></script>
+    <script src="/js/feud-phone.js?v=2"></script>
+    <script src="/js/join.js?v=9"></script>
   </body>
 </html>
