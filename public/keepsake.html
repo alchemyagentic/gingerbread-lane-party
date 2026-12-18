@@ -227,12 +227,15 @@
             const styleObj = styles.find((s) => s.id === c.styleId);
             const safeFile = String(c.name || 'character').replace(/[^a-z0-9-_]+/gi, '_');
             const dlBtns = [];
-            if (c.heroUrl) dlBtns.push(`<a href="${esc(c.heroUrl)}" download="${esc(safeFile)}.png" class="btn-festive btn-cream">⬇️ Character PNG</a>`);
+            const bestPng = c.hiResHeroUrl || c.heroUrl;
+            if (bestPng) dlBtns.push(`<a href="${esc(bestPng)}" download="${esc(safeFile)}-2k.png" class="btn-festive btn-cream">⬇️ 2K Character PNG</a>`);
             if (c.refPhotoUrls && c.refPhotoUrls[0]) dlBtns.push(`<a href="${esc(c.refPhotoUrls[0])}" download="${esc(safeFile)}-original.jpg" class="btn-festive btn-cream">📷 Original Photo</a>`);
-            if (topReel) dlBtns.push(`<a href="${esc(topReel.url)}" download="${esc(safeFile)}-reel-9x16.mp4" class="btn-festive btn-brass">📱 9:16 Reel MP4</a>`);
-            if (c.talkingVideoUrl) dlBtns.push(`<a href="${esc(c.talkingVideoUrl)}" download="${esc(safeFile)}-talking.mp4" class="btn-festive btn-pine">⬇️ Talking MP4</a>`);
-            if (c.livingVideoUrl) dlBtns.push(`<a href="${esc(c.livingVideoUrl)}" download="${esc(safeFile)}-living.mp4" class="btn-festive btn-pine">⬇️ TV Movie</a>`);
-            if (c.model3dUrl) dlBtns.push(`<a href="${esc(c.model3dUrl)}" download="${esc(safeFile)}.glb" class="btn-festive btn-brass">⬇️ 3D Model</a>`);
+            reels.forEach((r, idx) => {
+              dlBtns.push(`<a href="${esc(r.url)}" download="${esc(safeFile)}-reel-${idx + 1}-1080p.mp4" class="btn-festive btn-brass">📱 1080p Reel${reels.length > 1 ? ' #' + (idx + 1) : ''}</a>`);
+            });
+            if (c.talkingVideoUrl) dlBtns.push(`<a href="${esc(c.talkingVideoUrl)}" download="${esc(safeFile)}-talking-1080p.mp4" class="btn-festive btn-pine">⬇️ Talking MP4</a>`);
+            if (c.livingVideoUrl && c.livingVideoUrl !== c.talkingVideoUrl) dlBtns.push(`<a href="${esc(c.livingVideoUrl)}" download="${esc(safeFile)}-living-1080p.mp4" class="btn-festive btn-pine">⬇️ TV Movie</a>`);
+            if (c.model3dUrl) dlBtns.push(`<a href="${esc(c.model3dUrl)}" download="${esc(safeFile)}.glb" class="btn-festive btn-brass">⬇️ 3D Model (.glb)</a>`);
 
             const stageBg = c.styleId === 'alchemy-agentic' ? '/assets/scenes/alchemy-workshop.jpg' : '/assets/scenes/nashville.jpg';
             card.innerHTML = `

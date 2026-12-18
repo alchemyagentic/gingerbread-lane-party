@@ -209,6 +209,11 @@
 
           <div id="play-pose-strip" class="pose-strip-phone"></div>
 
+          <div style="display: flex; gap: 7px; justify-content: center; flex-wrap: wrap; margin: 8px 0 12px">
+            <a id="btn-save-hero-png" href="#" download class="btn-festive btn-cream" style="padding: 6px 11px; font-size: 12px">⬇️ Save 2K Character PNG</a>
+            <a id="link-play-keepsake" href="/keepsake" class="btn-festive btn-brass" style="padding: 6px 11px; font-size: 12px">🎁 All Saved Keepsakes ↗</a>
+          </div>
+
           <div class="section-block">
             <div class="section-label">
               Control <span id="play-kid-name">Your Character</span> Live!
@@ -246,7 +251,7 @@
             <div class="reel-studio-box">
               <div class="reel-studio-header">
                 <h4>📱 TikTok &amp; Instagram Reel Studio</h4>
-                <span class="reel-badge-916">9:16 Vertical + Sound</span>
+                <span class="reel-badge-916">1080p HD 9:16 + Sound</span>
               </div>
               <p style="margin: 0 0 6px; font-size: 12px; opacity: 0.9">
                 Make a vertical holiday video with music or your own voice — share straight to TikTok, IG Reels/Stories, or Messages in 1 tap!
@@ -265,7 +270,7 @@
               </div>
 
               <button id="btn-make-reel" class="btn-festive btn-brass" style="width: 100%; padding: 11px; font-size: 14.5px" type="button">
-                📱 Create 9:16 TikTok / IG Reel (~8s)
+                📱 Create 9:16 TikTok / IG Reel (~12s)
               </button>
 
               <div id="reel-preview-wrap" class="reel-preview-wrap is-hidden">
@@ -291,13 +296,13 @@
           <!-- Talking Claymation Lip-Sync Voice Studio on Remote (16:9 Big TV)! -->
           <div class="section-block">
             <div class="voice-box">
-              <div style="font-size: 14px; font-weight: 800; color: var(--brass-light)">🎤 Talking / Barking TV Premiere (16:9)!</div>
+              <div style="font-size: 14px; font-weight: 800; color: var(--brass-light)">🎤 Talking / Barking TV Premiere (1080p 16:9)!</div>
               <p style="margin: 3px 0 8px; font-size: 12px; opacity: 0.9">
                 Record 5 seconds of your voice (or your dog barking!) — your character will lip-sync &amp; premiere live on the Big TV!
               </p>
               <div class="voice-meter"><div id="play-voice-fill" class="voice-meter-fill"></div></div>
               <button id="btn-play-record-talk" class="btn-festive btn-brass" style="width: 100%; padding: 10px; font-size: 14px" type="button">
-                🎤 Record Voice &amp; Premiere on TV (~11s)!
+                🎤 Record Voice &amp; Premiere on TV (~14s)!
               </button>
             </div>
           </div>
@@ -307,10 +312,10 @@
             <div class="ai-voice-box">
               <div class="ai-voice-header">
                 <strong>🗣️ Type-to-Talk AI Character Voice</strong>
-                <span class="ai-voice-badge">ElevenLabs ✨</span>
+                <span class="ai-voice-badge">ElevenLabs v4 ✨</span>
               </div>
               <p style="margin: 0; font-size: 12px; opacity: 0.9">
-                Too loud at the party or want your dog to speak like a Nashville cowboy? Pick a voice, type any line, and generate a synced talking video!
+                Too loud at the party or want your dog to speak like a Nashville cowboy? Pick a voice, type any line, and generate a synced 1080p talking video!
               </p>
               <div id="ai-voice-pills" class="ai-voice-pills"></div>
               <input
@@ -322,10 +327,10 @@
               />
               <div class="ai-voice-btn-row">
                 <button id="btn-ai-voice-reel" class="btn-festive btn-brass" style="padding: 9px 8px; font-size: 12.5px" type="button">
-                  📱 9:16 AI Reel (~12s)
+                  📱 9:16 AI Reel (~14s)
                 </button>
                 <button id="btn-ai-voice-tv" class="btn-festive btn-pine" style="padding: 9px 8px; font-size: 12.5px" type="button">
-                  📺 AI Voice TV (~12s)
+                  📺 AI Voice TV (~14s)
                 </button>
               </div>
             </div>
@@ -334,11 +339,14 @@
           <!-- Living 5s Movie + 360° 3D Spin Toy Showcase -->
           <div class="magic-showcase-grid">
             <div class="magic-box">
-              <h4>🎬 TV Holiday Movie</h4>
+              <h4>🎬 1080p TV Movie</h4>
               <div id="slot-living-video" class="magic-media-slot"></div>
               <button id="btn-forge-video" class="btn-festive btn-brass" style="width: 100%; padding: 8px; font-size: 12px" type="button">
                 🎬 Auto Holiday Movie
               </button>
+              <a id="link-save-living-video" href="#" download class="btn-festive btn-cream" style="display: none; width: 100%; margin-top: 6px; padding: 6px; font-size: 11.5px; justify-content: center">
+                ⬇️ Save 1080p MP4
+              </a>
             </div>
             <div class="magic-box">
               <h4>🧊 360° 3D Spin Toy</h4>
@@ -346,6 +354,9 @@
               <button id="btn-forge-3d" class="btn-festive btn-brass" style="width: 100%; padding: 8px; font-size: 12px" type="button">
                 🧊 Sculpt 3D Toy!
               </button>
+              <a id="link-save-model-3d" href="#" download class="btn-festive btn-cream" style="display: none; width: 100%; margin-top: 6px; padding: 6px; font-size: 11.5px; justify-content: center">
+                ⬇️ Save 3D (.glb)
+              </a>
             </div>
           </div>
 
@@ -451,6 +462,6 @@
 
     <script src="/js/wav-recorder.js?v=5"></script>
     <script src="/js/feud-phone.js?v=2"></script>
-    <script src="/js/join.js?v=10"></script>
+    <script src="/js/join.js?v=11"></script>
   </body>
 </html>

@@ -256,8 +256,8 @@ app.post(
       for (let i = 0; i < sourceImages.length; i++) {
         const cleanJpg = await sharp(sourceImages[i].buffer)
           .rotate()
-          .resize({ width: 960, height: 960, fit: 'inside', withoutEnlargement: true })
-          .jpeg({ quality: 88, mozjpeg: true })
+          .resize({ width: 2048, height: 2048, fit: 'inside', withoutEnlargement: true })
+          .jpeg({ quality: 94, mozjpeg: true })
           .toBuffer();
         const fname = `ref-${id}-${i}.jpg`;
         fs.writeFileSync(path.join(uploads, fname), cleanJpg);
@@ -280,8 +280,9 @@ app.post(
         voiceAudioUrl = `${mediaPrefix}/${aName}`;
       }
 
-      // Stage 1: Forge real full-body RGBA Rankin/Bass x Frosty Character!
+      // Stage 1: Forge real full-body RGBA Rankin/Bass x Frosty Character (2K Master + HD Stage Sprite)!
       let heroUrl = null;
+      let hiResHeroUrl = null;
       let heroFalUrl = null;
       let heroPngBuf = null;
 
@@ -299,6 +300,11 @@ app.post(
         const heroFname = `char-${id}-${outfitId}.png`;
         fs.writeFileSync(path.join(uploads, heroFname), heroPngBuf);
         heroUrl = `${mediaPrefix}/${heroFname}`;
+        if (forged.rawPng) {
+          const hiFname = `char-${id}-${outfitId}-2k.png`;
+          fs.writeFileSync(path.join(uploads, hiFname), forged.rawPng);
+          hiResHeroUrl = `${mediaPrefix}/${hiFname}`;
+        }
       }
 
       const pos = catalog.pickPositionInZone(zone, village, village.characters);
@@ -310,6 +316,7 @@ app.post(
           outfitId,
           propId,
           heroUrl,
+          hiResHeroUrl: hiResHeroUrl || heroUrl,
           frames: { idle: heroUrl },
           sheetStatus: heroPngBuf ? 'generating' : 'none',
         };
@@ -332,6 +339,7 @@ app.post(
         voiceAudioUrl,
         baseHeroUrl: heroUrl,
         heroUrl,
+        hiResHeroUrl: hiResHeroUrl || heroUrl,
         frames: heroUrl ? { idle: heroUrl } : null,
         wardrobe,
         livingVideoUrl: null,
@@ -523,12 +531,19 @@ app.post('/api/characters/:id/style', async (req, res) => {
       customNotes: char.customNotes || '',
     });
 
-    const fname = `char-${char.id}-${styleId}-${outfitId}-${Date.now().toString(36)}.png`;
+    const stamp = Date.now().toString(36);
+    const fname = `char-${char.id}-${styleId}-${outfitId}-${stamp}.png`;
     fs.writeFileSync(path.join(uploads, fname), forged.normalizedPng);
     const heroUrl = `${mediaPrefix}/${fname}`;
+    let hiResHeroUrl = heroUrl;
+    if (forged.rawPng) {
+      const hiName = `char-${char.id}-${styleId}-${outfitId}-${stamp}-2k.png`;
+      fs.writeFileSync(path.join(uploads, hiName), forged.rawPng);
+      hiResHeroUrl = `${mediaPrefix}/${hiName}`;
+    }
 
     const wardrobe = { ...(char.wardrobe || {}) };
-    const entry = { styleId, outfitId, propId, heroUrl, frames: { idle: heroUrl }, sheetStatus: 'generating' };
+    const entry = { styleId, outfitId, propId, heroUrl, hiResHeroUrl, frames: { idle: heroUrl }, sheetStatus: 'generating' };
     wardrobe[cacheKey] = entry;
     wardrobe[styleKey] = entry;
     wardrobe[outfitId] = entry;
@@ -537,6 +552,7 @@ app.post('/api/characters/:id/style', async (req, res) => {
       styleId,
       baseHeroUrl: heroUrl,
       heroUrl,
+      hiResHeroUrl,
       frames: { idle: heroUrl },
       wardrobe,
       sheetStatus: 'generating',
@@ -592,6 +608,7 @@ app.post('/api/characters/:id/outfit', async (req, res) => {
         outfitId,
         propId,
         heroUrl: existingLook.heroUrl,
+        hiResHeroUrl: existingLook.hiResHeroUrl || existingLook.heroUrl,
         frames: existingLook.frames || { idle: existingLook.heroUrl },
         sheetStatus: existingLook.sheetStatus || 'ready',
       });
@@ -621,12 +638,19 @@ app.post('/api/characters/:id/outfit', async (req, res) => {
       customNotes,
     });
 
-    const fname = `char-${char.id}-${styleId}-${outfitId}-${Date.now().toString(36)}.png`;
+    const stamp = Date.now().toString(36);
+    const fname = `char-${char.id}-${styleId}-${outfitId}-${stamp}.png`;
     fs.writeFileSync(path.join(uploads, fname), forged.normalizedPng);
     const heroUrl = `${mediaPrefix}/${fname}`;
+    let hiResHeroUrl = heroUrl;
+    if (forged.rawPng) {
+      const hiName = `char-${char.id}-${styleId}-${outfitId}-${stamp}-2k.png`;
+      fs.writeFileSync(path.join(uploads, hiName), forged.rawPng);
+      hiResHeroUrl = `${mediaPrefix}/${hiName}`;
+    }
 
     const wardrobe = { ...(char.wardrobe || {}) };
-    const entry = { styleId, outfitId, propId, heroUrl, frames: { idle: heroUrl }, sheetStatus: 'generating' };
+    const entry = { styleId, outfitId, propId, heroUrl, hiResHeroUrl, frames: { idle: heroUrl }, sheetStatus: 'generating' };
     wardrobe[cacheKey] = entry;
     wardrobe[styleKey] = entry;
     wardrobe[outfitId] = entry;
@@ -636,6 +660,7 @@ app.post('/api/characters/:id/outfit', async (req, res) => {
       propId,
       customNotes,
       heroUrl,
+      hiResHeroUrl,
       frames: { idle: heroUrl },
       wardrobe,
       sheetStatus: 'generating',
@@ -880,7 +905,14 @@ app.get('/api/village/export', (req, res) => {
       for (const [k, w] of Object.entries(c.wardrobe || {})) {
         const wf = {};
         for (const [fk, fv] of Object.entries(w.frames || {})) wf[fk] = abs(fv);
-        wardrobe[k] = { styleId: w.styleId, outfitId: w.outfitId, propId: w.propId, heroUrl: abs(w.heroUrl), frames: wf };
+        wardrobe[k] = {
+          styleId: w.styleId,
+          outfitId: w.outfitId,
+          propId: w.propId,
+          heroUrl: abs(w.heroUrl),
+          hiResHeroUrl: abs(w.hiResHeroUrl || w.heroUrl),
+          frames: wf,
+        };
       }
       return {
         id: c.id,
@@ -896,6 +928,7 @@ app.get('/api/village/export', (req, res) => {
         guestVideoUrl: abs(c.guestVideoUrl),
         voiceAudioUrl: abs(c.voiceAudioUrl),
         heroUrl: abs(c.heroUrl),
+        hiResHeroUrl: abs(c.hiResHeroUrl || c.heroUrl),
         frames,
         wardrobe,
         talkingVideoUrl: abs(c.talkingVideoUrl),
@@ -932,7 +965,8 @@ app.post('/api/characters/:id/ai-voice-talk', async (req, res) => {
     if (!char) return res.status(404).json({ error: 'Character not found' });
     if (!char.heroUrl) return res.status(400).json({ error: 'Character not sculpted yet' });
 
-    const heroPath = path.join(uploads, path.basename(char.heroUrl));
+    const hiPath = char.hiResHeroUrl ? path.join(uploads, path.basename(char.hiResHeroUrl)) : null;
+    const heroPath = hiPath && fs.existsSync(hiPath) ? hiPath : path.join(uploads, path.basename(char.heroUrl));
     if (!fs.existsSync(heroPath)) return res.status(404).json({ error: 'Character image file missing' });
 
     const text = String(req.body?.text || '').trim().slice(0, 220);
@@ -1048,7 +1082,8 @@ app.post('/api/characters/:id/living-video', async (req, res) => {
     if (!char) return res.status(404).json({ error: 'Character not found' });
     if (!char.heroUrl) return res.status(400).json({ error: 'Character figurine not forged yet' });
 
-    const heroPath = path.join(uploads, path.basename(char.heroUrl));
+    const hiPath = char.hiResHeroUrl ? path.join(uploads, path.basename(char.hiResHeroUrl)) : null;
+    const heroPath = hiPath && fs.existsSync(hiPath) ? hiPath : path.join(uploads, path.basename(char.heroUrl));
     if (!fs.existsSync(heroPath)) return res.status(404).json({ error: 'Character image file missing' });
 
     store.updateCharacter(slug, char.id, { livingVideoStatus: 'generating' });
@@ -1090,7 +1125,8 @@ app.post('/api/characters/:id/model-3d', async (req, res) => {
     if (!char) return res.status(404).json({ error: 'Character not found' });
     if (!char.heroUrl) return res.status(400).json({ error: 'Character figurine not forged yet' });
 
-    const heroPath = path.join(uploads, path.basename(char.heroUrl));
+    const hiPath = char.hiResHeroUrl ? path.join(uploads, path.basename(char.hiResHeroUrl)) : null;
+    const heroPath = hiPath && fs.existsSync(hiPath) ? hiPath : path.join(uploads, path.basename(char.heroUrl));
     if (!fs.existsSync(heroPath)) return res.status(404).json({ error: 'Character image file missing' });
 
     store.updateCharacter(slug, char.id, { model3dStatus: 'generating' });

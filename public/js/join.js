@@ -715,9 +715,24 @@
 
     renderSnowballTargets();
 
+    const safeFileName = String(char.name || 'holiday').replace(/[^a-z0-9-_]+/gi, '_');
+    const saveHeroBtn = document.getElementById('btn-save-hero-png');
+    if (saveHeroBtn) {
+      const pngSrc = char.hiResHeroUrl || char.heroUrl || '';
+      saveHeroBtn.href = pngSrc;
+      saveHeroBtn.download = `${safeFileName}-2k.png`;
+      saveHeroBtn.style.display = pngSrc ? 'inline-flex' : 'none';
+    }
+    const playKeepsakeLink = document.getElementById('link-play-keepsake');
+    if (playKeepsakeLink) {
+      playKeepsakeLink.href =
+        villageSlug === 'langtry-and-friends' ? '/keepsake' : `/v/${encodeURIComponent(villageSlug)}/keepsake`;
+    }
+
     // Talking / Living Movie Slot
     const vidSlot = document.getElementById('slot-living-video');
     const vidBtn = document.getElementById('btn-forge-video');
+    const saveVidLink = document.getElementById('link-save-living-video');
     vidSlot.innerHTML = '';
     const bestVideo = char.talkingVideoUrl || char.livingVideoUrl;
     if (bestVideo) {
@@ -730,20 +745,28 @@
       vidBtn.disabled = false;
       vidBtn.textContent = '🎬 Premiere on TV!';
       vidBtn.onclick = () => sendAction('spotlight-video');
+      if (saveVidLink) {
+        saveVidLink.href = bestVideo;
+        saveVidLink.download = `${safeFileName}-1080p-movie.mp4`;
+        saveVidLink.style.display = 'inline-flex';
+      }
     } else if (char.livingVideoStatus === 'generating' || char.talkingVideoStatus === 'generating') {
-      vidSlot.innerHTML = '<div style="padding:18px 8px;font-size:12px">✨ Creating 5s stop-motion clip w/ audio...</div>';
+      vidSlot.innerHTML = '<div style="padding:18px 8px;font-size:12px">✨ Creating 1080p stop-motion clip w/ audio...</div>';
       vidBtn.disabled = true;
       vidBtn.textContent = '✨ Generating...';
+      if (saveVidLink) saveVidLink.style.display = 'none';
     } else {
-      vidSlot.innerHTML = '<div style="padding:14px 8px;font-size:11.5px;opacity:0.85">Auto 5s Rankin/Bass clip w/ festive music!</div>';
+      vidSlot.innerHTML = '<div style="padding:14px 8px;font-size:11.5px;opacity:0.85">Auto 5s 1080p HD clip w/ festive music!</div>';
       vidBtn.disabled = false;
       vidBtn.textContent = '🎬 Auto Holiday Movie';
       vidBtn.onclick = triggerLivingVideo;
+      if (saveVidLink) saveVidLink.style.display = 'none';
     }
 
     // 3D Clay Toy Slot
     const m3dSlot = document.getElementById('slot-model-3d');
     const m3dBtn = document.getElementById('btn-forge-3d');
+    const save3dLink = document.getElementById('link-save-model-3d');
     m3dSlot.innerHTML = '';
     if (char.model3dUrl) {
       const mv = document.createElement('model-viewer');
@@ -755,15 +778,22 @@
       m3dBtn.disabled = false;
       m3dBtn.textContent = '🧊 Show 3D on TV!';
       m3dBtn.onclick = () => sendAction('spotlight-3d');
+      if (save3dLink) {
+        save3dLink.href = char.model3dUrl;
+        save3dLink.download = `${safeFileName}-3d.glb`;
+        save3dLink.style.display = 'inline-flex';
+      }
     } else if (char.model3dStatus === 'generating') {
-      m3dSlot.innerHTML = '<div style="padding:18px 8px;font-size:12px">✨ Sculpting 360° 3D clay toy (~30s)...</div>';
+      m3dSlot.innerHTML = '<div style="padding:18px 8px;font-size:12px">✨ Sculpting detailed 360° 3D toy (~30s)...</div>';
       m3dBtn.disabled = true;
       m3dBtn.textContent = '✨ Sculpting...';
+      if (save3dLink) save3dLink.style.display = 'none';
     } else {
-      m3dSlot.innerHTML = '<div style="padding:14px 8px;font-size:11.5px;opacity:0.85">Real 3D toy you can spin with your finger!</div>';
+      m3dSlot.innerHTML = '<div style="padding:14px 8px;font-size:11.5px;opacity:0.85">Real 3D toy you can spin &amp; download (.glb)!</div>';
       m3dBtn.disabled = false;
       m3dBtn.textContent = '🧊 Sculpt 3D Toy!';
       m3dBtn.onclick = trigger3dModel;
+      if (save3dLink) save3dLink.style.display = 'none';
     }
 
     // 9:16 Vertical TikTok / Instagram Reel Studio!
