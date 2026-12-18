@@ -90,11 +90,17 @@
         <p id="ks-sub">Download or share every holiday character, 9:16 TikTok/Instagram Reel, talking movie, 3D toy, and AI Family Movie Poster!</p>
         <div class="ks-nav">
           <a id="ks-back-tv" href="/" class="btn-festive btn-cream">📺 Back to Big Screen</a>
+          <a id="ks-back-feud" href="/feud" class="btn-festive">🎯 Holiday Feud</a>
           <a id="ks-back-studio" href="/join" class="btn-festive btn-pine">✨ Add Character / Dog 🐾</a>
           <button id="ks-paint-poster" class="btn-festive btn-brass" type="button">🎬 Paint New AI Family Movie Poster (~15s)</button>
         </div>
         <div id="ks-poster-status" style="margin-top: 10px; font-weight: 700; color: var(--brass-light)"></div>
       </header>
+
+      <section id="feud-hof-section" style="display: none">
+        <h2 class="ks-section-title">🏆 Holiday Feud Hall of Fame</h2>
+        <div id="feud-hof-grid" class="cast-grid"></div>
+      </section>
 
       <section id="posters-section" style="display: none">
         <h2 class="ks-section-title">🎬 1960s Holiday Special Movie Posters</h2>
@@ -118,6 +124,7 @@
         const slug = m ? decodeURIComponent(m[1]) : (new URLSearchParams(location.search).get('village') || 'langtry-and-friends');
         const isDef = slug === 'langtry-and-friends';
         document.getElementById('ks-back-tv').href = isDef ? '/' : `/v/${encodeURIComponent(slug)}`;
+        document.getElementById('ks-back-feud').href = isDef ? '/feud' : `/v/${encodeURIComponent(slug)}/feud`;
         document.getElementById('ks-back-studio').href = isDef ? '/join' : `/v/${encodeURIComponent(slug)}/join`;
 
         function esc(s) {
@@ -161,6 +168,27 @@
 
           document.getElementById('ks-title').textContent = `🎁 ${st.partyTitle} — Keepsake Album`;
           document.getElementById('ks-count').textContent = String(st.characters.length);
+
+          // Holiday Feud Hall of Fame
+          const hofSec = document.getElementById('feud-hof-section');
+          const hofGrid = document.getElementById('feud-hof-grid');
+          hofGrid.innerHTML = '';
+          if (st.feudWinners && st.feudWinners.length) {
+            hofSec.style.display = 'block';
+            for (const w of st.feudWinners) {
+              const card = document.createElement('div');
+              card.className = 'cast-card';
+              card.innerHTML = `
+                <h3 class="cast-name">🏆 ${esc(w.teamName)}</h3>
+                <div style="font-weight:700;color:var(--pine-dark)">
+                  Winning Score: ${Number(w.score) || 0} pts${w.fastMoneyScore !== null && w.fastMoneyScore !== undefined ? ` • Fast Money: ${w.fastMoneyScore} pts` : ''}
+                </div>
+                ${w.wonGrandPrize ? '<div style="font-weight:800;color:var(--holly-red-dark)">⭐ 200+ Fast Money Grand Trophy Winner!</div>' : ''}
+                ${w.members && w.members.length ? `<div style="font-size:13px;color:var(--ink-soft)">Team: ${esc(w.members.join(', '))}</div>` : ''}
+              `;
+              hofGrid.appendChild(card);
+            }
+          }
 
           // Posters
           const pSec = document.getElementById('posters-section');

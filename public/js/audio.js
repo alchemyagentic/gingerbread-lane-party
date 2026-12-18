@@ -181,6 +181,110 @@ class HolidayAudio {
       this.musicTimer = null;
     }
   }
+
+  // =========================================================================
+  // North Pole Holiday Feud Game Show Soundboard
+  // =========================================================================
+
+  // Iconic bright "DING!" survey board flip chime
+  playFeudDing(isTopAnswer = false) {
+    this.playTone(987.77, 0.42, 0, 0.16, 'triangle');
+    this.playTone(1318.51, 0.55, 0.055, 0.18, 'triangle');
+    if (isTopAnswer) {
+      this.playTone(1567.98, 0.65, 0.11, 0.16, 'triangle');
+      this.playTone(1975.53, 0.75, 0.165, 0.14, 'sine');
+      this.playSleighBells(0.18, 0.45);
+    }
+  }
+
+  // Classic harsh game-show "BZZZT!" red-X strike horn
+  playFeudStrike() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const freqs = [116, 123, 174];
+    freqs.forEach((f) => {
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f, now);
+      osc.frequency.linearRampToValueAtTime(f * 0.94, now + 0.52);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(920, now);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.095, now + 0.02);
+      gain.gain.setValueAtTime(0.09, now + 0.42);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.56);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.58);
+    });
+  }
+
+  // Dramatic Face-Off buzzer slam!
+  playFeudBuzz() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [587.33, 880, 1174.66].forEach((f, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = i === 0 ? 'square' : 'triangle';
+      osc.frequency.setValueAtTime(f, now);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(i === 0 ? 0.08 : 0.12, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.45);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.48);
+    });
+  }
+
+  // Fast Money duplicate answer "UH-UH!" double-honk
+  playFeudDuplicate() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    [0, 0.2].forEach((offset, step) => {
+      const now = ctx.currentTime + offset;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(step === 0 ? 185 : 152, now);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.11, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.15);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.17);
+    });
+  }
+
+  // Fast Money countdown clock tick
+  playFeudTick(urgent = false) {
+    this.playTone(urgent ? 1046.5 : 740, 0.06, 0, urgent ? 0.1 : 0.06, 'sine');
+  }
+
+  // Steal / Board Cleared / Round Win brass fanfare!
+  playFeudRoundWin() {
+    const chord = [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98];
+    chord.forEach((n, i) => this.playTone(n, 0.52, i * 0.075, 0.13, 'triangle'));
+    this.playSleighBells(0.25, 0.85);
+  }
+
+  // Grand Championship Trophy Fanfare!
+  playFeudVictory() {
+    const fanfare = [
+      [523.25, 0], [659.25, 0.1], [783.99, 0.2], [1046.5, 0.32],
+      [783.99, 0.48], [1046.5, 0.6], [1318.51, 0.72], [1567.98, 0.86],
+    ];
+    fanfare.forEach(([f, off]) => this.playTone(f, 0.65, off, 0.14, 'triangle'));
+    this.playSleighBells(0.35, 1.4);
+  }
 }
 
 window.HolidayAudio = new HolidayAudio();
