@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+    <title>Join Gingerbread Lane! — Kid Booth &amp; Remote</title>
+    <meta name="description" content="Snap a photo or 3-second silly video, pick your holiday costume, and jump live onto the Gingerbread Lane TV!" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>" />
+    <link rel="stylesheet" href="/css/theme.css" />
+    <link rel="stylesheet" href="/css/join.css" />
+  </head>
+  <body class="join-page">
+    <div class="join-shell">
+      <header class="join-header">
+        <h1>🎄 Gingerbread Lane Booth</h1>
+        <p>Snap a photo or video, pick your look, and pop onto the big screen!</p>
+      </header>
+
+      <!-- Switch between multiple kids added on this phone -->
+      <div id="kid-switcher" class="kid-switcher"></div>
+
+      <main class="workshop-card">
+        <div class="candy-stripe"></div>
+
+        <!-- =======================================================
+             VIEW 1: CREATE A NEW KID CHARACTER
+             ======================================================= -->
+        <section id="view-create" class="card-body view-panel">
+          <div class="preview-stage" id="create-preview-stage">
+            <span id="create-preview-hint" class="preview-placeholder">✨ Your holiday character preview</span>
+            <div id="create-puppet-mount"></div>
+          </div>
+
+          <div class="section-block">
+            <label class="section-label" for="kid-name">
+              1. What's your name?
+              <small>Shown on your ribbon</small>
+            </label>
+            <input id="kid-name" class="field-input" type="text" maxlength="28" placeholder="e.g. Maya, Leo, Uncle Sam..." />
+          </div>
+
+          <div class="section-block">
+            <div class="section-label">
+              2. Add your Photo or Video!
+              <small>Works with camera or library</small>
+            </div>
+            <div class="capture-row">
+              <button id="btn-pick-photo" class="btn-festive capture-btn" type="button">📸 Photo / Selfie</button>
+              <button id="btn-open-recorder" class="btn-festive btn-pine capture-btn" type="button">🎥 3-Sec Video</button>
+            </div>
+            <div style="margin-top: 8px; text-align: center">
+              <button id="btn-pick-video-file" class="btn-festive btn-cream" style="width: 100%; padding: 9px 12px; font-size: 13.5px" type="button">
+                🎞️ Or Upload a Video Clip from Phone
+              </button>
+            </div>
+
+            <input id="input-photo" class="hidden-input" type="file" accept="image/*" />
+            <input id="input-video" class="hidden-input" type="file" accept="video/*" />
+
+            <!-- Live 3-second silly video booth -->
+            <div id="recorder-box" class="recorder-box is-hidden">
+              <video id="recorder-live" class="recorder-video" autoplay muted playsinline></video>
+              <div id="recorder-status" class="recorder-status">Smile or wave! Ready to record 3 seconds</div>
+              <div style="display: flex; gap: 8px; justify-content: center">
+                <button id="btn-start-rec" class="btn-festive" type="button">🔴 Record 3s</button>
+                <button id="btn-cancel-rec" class="btn-festive btn-cream" type="button">Cancel</button>
+              </div>
+            </div>
+
+            <!-- Face centering & vintage filter controls -->
+            <div id="crop-panel" class="crop-panel is-hidden">
+              <div class="slider-row">
+                <span>Zoom Face</span>
+                <input id="crop-zoom" type="range" min="0.9" max="2.4" step="0.05" value="1.15" />
+              </div>
+              <div class="slider-row">
+                <span>Left / Right</span>
+                <input id="crop-x" type="range" min="-40" max="40" step="2" value="0" />
+              </div>
+              <div class="slider-row">
+                <span>Up / Down</span>
+                <input id="crop-y" type="range" min="-40" max="40" step="2" value="0" />
+              </div>
+              <label class="toggle-check">
+                <input id="check-vintage" type="checkbox" checked />
+                <span>🎞️ 1960s Holiday Special warm glow filter</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="section-block">
+            <div class="section-label">
+              3. Pick Your Costume!
+              <small>Change anytime live</small>
+            </div>
+            <div id="create-outfits" class="picker-grid"></div>
+          </div>
+
+          <div class="section-block">
+            <div class="section-label">
+              4. Add a Hat or Antlers!
+              <small>Rudolph includes glowing nose</small>
+            </div>
+            <div id="create-hats" class="picker-grid"></div>
+          </div>
+
+          <div class="section-block">
+            <div class="section-label">5. Where should you start?</div>
+            <div id="create-zones" class="zone-row"></div>
+          </div>
+
+          <div id="create-status" class="status-banner"></div>
+
+          <div class="section-block">
+            <button id="btn-submit-kid" class="btn-festive btn-brass" style="width: 100%; padding: 15px; font-size: 18px" type="button">
+              🎄 Send Me to Gingerbread Lane!
+            </button>
+          </div>
+        </section>
+
+        <!-- =======================================================
+             VIEW 2: LIVE KID REMOTE CONTROL ON TV
+             ======================================================= -->
+        <section id="view-remote" class="card-body view-panel is-hidden">
+          <div class="preview-stage">
+            <span id="remote-live-badge" class="preview-placeholder">📡 Live on the Big Screen!</span>
+            <div id="remote-puppet-mount"></div>
+          </div>
+
+          <div class="section-block">
+            <div class="section-label">
+              Control <span id="remote-kid-name">Your Character</span> on TV!
+            </div>
+            <div class="remote-actions-grid">
+              <button class="btn-festive remote-action-btn" data-action="wave" type="button">
+                <span class="emoji">👋</span><span>Wave</span>
+              </button>
+              <button class="btn-festive btn-pine remote-action-btn" data-action="dance" type="button">
+                <span class="emoji">💃</span><span>Dance</span>
+              </button>
+              <button class="btn-festive btn-brass remote-action-btn" data-action="snowball" type="button">
+                <span class="emoji">❄️</span><span>Snowball</span>
+              </button>
+              <button class="btn-festive btn-cream remote-action-btn" data-action="jump" type="button">
+                <span class="emoji">⭐</span><span>Jump</span>
+              </button>
+              <button class="btn-festive btn-cream remote-action-btn" data-action="spin" type="button">
+                <span class="emoji">⛸️</span><span>Spin</span>
+              </button>
+              <button class="btn-festive btn-cream remote-action-btn" data-action="spotlight" type="button">
+                <span class="emoji">🔮</span><span>Snowglobe</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- AI Rankin/Bass + Frosty Magic Makeover -->
+          <div class="magic-card">
+            <h3>✨ Magic Claymation &amp; Frosty Makeover</h3>
+            <p id="magic-desc">
+              Turn your photo into a real 1960s stop-motion &amp; storybook cartoon figurine wearing your chosen outfit!
+            </p>
+            <div class="style-pills" id="magic-styles">
+              <button class="style-pill is-selected" data-style="mix" type="button">✨ Rudolph + Frosty Mix</button>
+              <button class="style-pill" data-style="rudolph" type="button">🦌 Stop-Motion Clay</button>
+              <button class="style-pill" data-style="frosty" type="button">🎩 1969 Cartoon</button>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap">
+              <button id="btn-run-magic" class="btn-festive btn-brass" style="flex: 1" type="button">
+                ✨ Transform My Look!
+              </button>
+              <button id="btn-toggle-ai-mode" class="btn-festive btn-cream" style="display: none" type="button">
+                🧸 Switch Puppet / Magic
+              </button>
+            </div>
+            <div id="magic-status" class="status-banner"></div>
+          </div>
+
+          <div class="section-block">
+            <div class="section-label">
+              👕 Swap Outfit Live on TV!
+              <small>Instant wardrobe change</small>
+            </div>
+            <div id="remote-outfits" class="picker-grid"></div>
+          </div>
+
+          <div class="section-block">
+            <div class="section-label">🎩 Swap Hat Live!</div>
+            <div id="remote-hats" class="picker-grid"></div>
+          </div>
+
+          <div class="section-block">
+            <div class="section-label">📍 Walk Somewhere New!</div>
+            <div id="remote-zones" class="zone-row"></div>
+          </div>
+
+          <div class="section-block">
+            <div class="section-label">💬 Pop a Speech Bubble on TV!</div>
+            <div id="remote-phrases" class="phrase-grid"></div>
+            <div style="display: flex; gap: 8px; margin-top: 10px">
+              <input id="custom-phrase" class="field-input" style="padding: 10px 12px; font-size: 14px" maxlength="60" placeholder="Or type a message..." />
+              <button id="btn-send-phrase" class="btn-festive btn-pine" type="button">Say It!</button>
+            </div>
+          </div>
+
+          <div class="section-block" style="display: flex; gap: 8px; flex-wrap: wrap">
+            <button id="btn-trigger-sleigh" class="btn-festive btn-cream" style="flex: 1" type="button">🛷 Call Santa's Sleigh!</button>
+            <button id="btn-add-another" class="btn-festive" style="flex: 1" type="button">➕ Add Another Kid</button>
+          </div>
+        </section>
+      </main>
+
+      <div class="footer-links">
+        <a href="/">← Open Big Screen Village View</a>
+      </div>
+    </div>
+
+    <script src="/js/puppet.js"></script>
+    <script src="/js/join.js"></script>
+  </body>
+</html>

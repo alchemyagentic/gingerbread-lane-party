@@ -1,0 +1,824 @@
+body.stage-page {
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 40%, #1c2e4a 0%, #0d1524 100%);
+  position: relative;
+}
+
+/* Locked 16:9 storybook theater canvas so every hotspot & character aligns pixel-perfectly */
+.stage-viewport {
+  position: relative;
+  width: min(100vw, calc(100vh * 16 / 9));
+  height: min(100vh, calc(100vw * 9 / 16));
+  overflow: hidden;
+  box-shadow: 0 0 80px rgba(0, 0, 0, 0.72), 0 0 0 2px rgba(230, 179, 74, 0.28);
+  background: #142238;
+}
+
+.scene-layer {
+  position: absolute;
+  inset: 0;
+  background-size: 100% 100%;
+  background-position: center;
+  transition: opacity 0.9s ease, transform 1.2s ease;
+}
+
+.scene-village {
+  background-image: url('/assets/scenes/village.jpg');
+  opacity: 1;
+}
+
+.scene-interior {
+  background-image: url('/assets/scenes/interior.jpg');
+  opacity: 0;
+  pointer-events: none;
+}
+
+.stage-viewport.mode-interior .scene-village {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.stage-viewport.mode-interior .scene-interior {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Warm glowing window pulse & fireplace hearth ambience */
+.ambient-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.glow-spot {
+  position: absolute;
+  border-radius: 50%;
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
+.glow-windows {
+  left: 41%;
+  top: 47%;
+  width: 22%;
+  height: 24%;
+  background: radial-gradient(circle, rgba(255, 200, 95, 0.34) 0%, rgba(255, 165, 55, 0) 70%);
+  animation: warmPulse 3.6s ease-in-out infinite alternate;
+}
+
+.glow-tree {
+  left: 70%;
+  top: 29%;
+  width: 17%;
+  height: 36%;
+  background: radial-gradient(circle, rgba(255, 224, 130, 0.28) 0%, rgba(255, 190, 90, 0) 72%);
+  animation: warmPulse 2.4s ease-in-out infinite alternate-reverse;
+}
+
+.glow-hearth {
+  left: 16%;
+  top: 52%;
+  width: 20%;
+  height: 34%;
+  background: radial-gradient(circle, rgba(255, 145, 45, 0.42) 0%, rgba(255, 120, 30, 0) 72%);
+  animation: warmPulse 1.8s ease-in-out infinite alternate;
+  opacity: 0;
+}
+
+.stage-viewport.mode-interior .glow-windows,
+.stage-viewport.mode-interior .glow-tree,
+.stage-viewport.mode-interior .chimney-smoke,
+.stage-viewport.mode-interior .village-only {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.stage-viewport.mode-interior .glow-hearth {
+  opacity: 1;
+}
+
+/* Cozy stop-motion chimney smoke puffs */
+.chimney-smoke {
+  position: absolute;
+  left: 56.2%;
+  top: 24%;
+  width: 6%;
+  height: 18%;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.smoke-puff {
+  position: absolute;
+  left: 30%;
+  bottom: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 250, 240, 0.65) 0%, rgba(220, 232, 248, 0) 72%);
+  animation: smokeRise 5.2s steps(14, end) infinite;
+}
+
+.smoke-puff:nth-child(2) {
+  animation-delay: 1.7s;
+  width: 30px;
+  height: 30px;
+}
+
+.smoke-puff:nth-child(3) {
+  animation-delay: 3.4s;
+  width: 20px;
+  height: 20px;
+}
+
+/* Clickable village hotspots */
+.hotspot {
+  position: absolute;
+  z-index: 6;
+  cursor: pointer;
+  border-radius: 18px;
+  border: none;
+  background: transparent;
+  transition: background 0.25s ease, box-shadow 0.25s ease;
+}
+
+.hotspot:hover {
+  background: rgba(255, 236, 178, 0.12);
+  box-shadow: 0 0 26px rgba(255, 224, 130, 0.35);
+}
+
+.hotspot-tip {
+  position: absolute;
+  left: 50%;
+  top: -12px;
+  transform: translate(-50%, -100%) scale(0.92);
+  opacity: 0;
+  white-space: nowrap;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--cream);
+  border: 2px solid var(--brass-deep);
+  color: var(--ink-brown);
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.hotspot:hover .hotspot-tip {
+  opacity: 1;
+  transform: translate(-50%, -100%) scale(1);
+}
+
+#hotspot-door {
+  left: 40.5%;
+  top: 52%;
+  width: 8.5%;
+  height: 19%;
+}
+
+#hotspot-tree {
+  left: 71%;
+  top: 27%;
+  width: 15%;
+  height: 39%;
+}
+
+#hotspot-pond {
+  left: 60%;
+  top: 69%;
+  width: 31%;
+  height: 18%;
+}
+
+#hotspot-exit {
+  display: none;
+  left: 42%;
+  top: 34%;
+  width: 15%;
+  height: 27%;
+}
+
+.stage-viewport.mode-interior #hotspot-exit {
+  display: block;
+}
+
+/* Frosty village snowman buddy */
+.frosty-npc {
+  position: absolute;
+  left: 88.5%;
+  top: 76%;
+  width: 9.5%;
+  transform: translate(-50%, -78%);
+  z-index: 12;
+  cursor: pointer;
+  transition: transform 0.2s ease;
+}
+
+.frosty-npc img {
+  width: 100%;
+  height: auto;
+  display: block;
+  filter: drop-shadow(0 8px 10px rgba(10, 18, 34, 0.45));
+  animation: puppetIdle 2.8s steps(7, end) infinite;
+}
+
+.frosty-npc:hover {
+  transform: translate(-50%, -82%) scale(1.06);
+}
+
+.frosty-npc.is-hopping img {
+  animation: puppetJump 0.6s ease 2;
+}
+
+/* Santa & Rudolph Flying Sleigh */
+.santa-sleigh-wrap {
+  position: absolute;
+  top: 6%;
+  left: 112%;
+  width: 28%;
+  z-index: 25;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.santa-sleigh-wrap.is-flying {
+  opacity: 1;
+  animation: sleighFly 7.2s cubic-bezier(0.32, 0.08, 0.68, 0.92) forwards;
+}
+
+.santa-sleigh-wrap img {
+  width: 100%;
+  height: auto;
+  display: block;
+  filter: drop-shadow(0 10px 18px rgba(10, 14, 28, 0.55));
+}
+
+/* Characters Stage Layer */
+.characters-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+}
+
+.stage-char {
+  position: absolute;
+  transform: translate(-50%, -92%);
+  cursor: grab;
+  pointer-events: auto;
+  transition: left 2.4s cubic-bezier(0.35, 0.1, 0.25, 1), top 2.4s cubic-bezier(0.35, 0.1, 0.25, 1);
+}
+
+.stage-char.is-dragging {
+  cursor: grabbing;
+  transition: none !important;
+  z-index: 95 !important;
+}
+
+.stage-char.is-entering {
+  animation: charDropIn 0.95s cubic-bezier(0.22, 1.25, 0.36, 1);
+}
+
+.stage-char:hover .puppet-nameplate {
+  background: linear-gradient(180deg, var(--brass-light) 0%, var(--brass-gold) 100%);
+  transform: translateX(-50%) scale(1.08);
+}
+
+/* Snowfall & Snowballs 60fps Canvas */
+#fx-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 28;
+  pointer-events: none;
+}
+
+/* Vintage 1960s holiday broadcast film grain & cozy warm vignette */
+.vintage-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 29;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at center, transparent 58%, rgba(16, 12, 10, 0.42) 100%);
+  opacity: 1;
+  transition: opacity 0.4s ease;
+}
+
+.vintage-overlay::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0.085;
+  mix-blend-mode: overlay;
+  background-image: radial-gradient(rgba(255, 245, 225, 0.9) 1px, transparent 0);
+  background-size: 3px 3px;
+}
+
+.stage-viewport.no-grain .vintage-overlay {
+  opacity: 0;
+}
+
+/* Top-Left Vintage Holiday Title Ribbon */
+.title-card {
+  position: absolute;
+  top: 18px;
+  left: 20px;
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 18px 11px 16px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(255, 247, 232, 0.94) 0%, rgba(244, 227, 196, 0.92) 100%);
+  border: 2.5px solid var(--brass-deep);
+  box-shadow: 0 8px 24px rgba(10, 12, 22, 0.42), inset 0 1px 0 #fff;
+}
+
+.title-crest {
+  font-size: 28px;
+  line-height: 1;
+}
+
+.title-card h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(18px, 2vw, 25px);
+  font-weight: 900;
+  letter-spacing: -0.01em;
+  color: var(--holly-red-dark);
+  line-height: 1.05;
+}
+
+.title-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.guest-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--pine-green);
+  color: var(--cream);
+  font-size: 11.5px;
+}
+
+/* Top-Right Scan-to-Join QR Badge */
+.qr-badge {
+  position: absolute;
+  top: 18px;
+  right: 20px;
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(255, 248, 234, 0.96) 0%, rgba(243, 226, 195, 0.94) 100%);
+  border: 2.5px solid var(--brass-deep);
+  box-shadow: 0 8px 24px rgba(10, 12, 22, 0.42), inset 0 1px 0 #fff;
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.qr-badge:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(10, 12, 22, 0.52);
+}
+
+.qr-thumb {
+  width: 66px;
+  height: 66px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 2px solid var(--ink-brown);
+  background: #fff7e8;
+  flex-shrink: 0;
+}
+
+.qr-thumb img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.qr-copy {
+  text-align: left;
+}
+
+.qr-copy strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 16px;
+  color: var(--holly-red-dark);
+  line-height: 1.1;
+}
+
+.qr-copy span {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  margin-top: 2px;
+}
+
+/* Empty Stage Friendly Invitation Banner */
+.empty-invite {
+  position: absolute;
+  left: 50%;
+  bottom: 18%;
+  transform: translateX(-50%);
+  z-index: 22;
+  padding: 14px 24px;
+  border-radius: 20px;
+  background: rgba(255, 247, 232, 0.93);
+  border: 2.5px solid var(--brass-deep);
+  box-shadow: 0 10px 28px rgba(10, 12, 22, 0.42);
+  text-align: center;
+  max-width: 90%;
+}
+
+.empty-invite.is-hidden {
+  display: none;
+}
+
+.empty-invite p {
+  margin: 0 0 10px;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--ink-brown);
+}
+
+/* Arrival & Event Toast Banner */
+.event-banner {
+  position: absolute;
+  top: 22px;
+  left: 50%;
+  transform: translate(-50%, -140%);
+  z-index: 50;
+  padding: 11px 26px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #cf3934 0%, var(--holly-red-dark) 100%);
+  border: 3px solid var(--brass-light);
+  color: var(--cream);
+  font-family: var(--font-display);
+  font-size: clamp(16px, 1.8vw, 22px);
+  font-weight: 800;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
+  pointer-events: none;
+  transition: transform 0.4s cubic-bezier(0.22, 1.3, 0.36, 1), opacity 0.3s ease;
+  opacity: 0;
+  white-space: nowrap;
+}
+
+.event-banner.is-visible {
+  transform: translate(-50%, 0);
+  opacity: 1;
+}
+
+/* Bottom Vintage Brass Control Dock */
+.stage-dock {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(24, 18, 16, 0.8);
+  backdrop-filter: blur(10px);
+  border: 2px solid rgba(230, 179, 74, 0.62);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+  max-width: 96%;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+
+.dock-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 232, 174, 0.36);
+  background: rgba(255, 247, 232, 0.12);
+  color: var(--cream);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.12s ease, border-color 0.15s ease;
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.dock-btn:hover {
+  background: rgba(255, 247, 232, 0.24);
+  border-color: var(--brass-light);
+  transform: translateY(-1px);
+}
+
+.dock-btn.is-active {
+  background: var(--holly-red);
+  border-color: var(--brass-light);
+}
+
+.dock-btn.dock-join {
+  background: linear-gradient(180deg, var(--brass-light), var(--brass-gold));
+  color: var(--ink-brown);
+  border-color: #fff3cc;
+  font-weight: 700;
+}
+
+/* Modals (Big QR, Snowglobe Spotlight, Host Settings) */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(10, 16, 28, 0.76);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.modal-backdrop.is-hidden {
+  display: none;
+}
+
+.storybook-modal {
+  position: relative;
+  width: min(500px, 94vw);
+  max-height: 90vh;
+  overflow-y: auto;
+  border-radius: 26px;
+  background: linear-gradient(180deg, #fffaf0 0%, var(--parchment) 100%);
+  border: 3px solid var(--brass-deep);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.62);
+  padding: 26px 26px 24px;
+  color: var(--ink-brown);
+}
+
+.modal-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 2px solid var(--brass-deep);
+  background: var(--cream);
+  color: var(--ink-brown);
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.storybook-modal h2 {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: 26px;
+  color: var(--holly-red-dark);
+}
+
+/* Big QR Modal */
+.big-qr-box {
+  text-align: center;
+}
+
+.big-qr-frame {
+  width: min(290px, 68vw);
+  margin: 16px auto;
+  padding: 14px;
+  background: #fff7e8;
+  border: 3px solid var(--ink-brown);
+  border-radius: 20px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.16);
+}
+
+.big-qr-frame img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.join-url-pill {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(140, 74, 36, 0.12);
+  border: 1.5px solid rgba(140, 74, 36, 0.35);
+  font-weight: 700;
+  font-size: 14px;
+  word-break: break-all;
+}
+
+/* Giant Snowglobe Spotlight Modal */
+.snowglobe-modal {
+  text-align: center;
+  width: min(470px, 94vw);
+}
+
+.snowglobe-orb {
+  position: relative;
+  width: 280px;
+  height: 280px;
+  margin: 10px auto 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.45) 0%, transparent 32%),
+    radial-gradient(circle at 50% 62%, #29456b 0%, #14233b 78%);
+  border: 5px solid rgba(255, 248, 232, 0.78);
+  box-shadow:
+    inset 0 0 36px rgba(170, 215, 255, 0.35),
+    0 16px 36px rgba(10, 14, 28, 0.45);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.snowglobe-orb::after {
+  content: '';
+  position: absolute;
+  bottom: -14px;
+  left: -10%;
+  width: 120%;
+  height: 58px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #fffdf8 0%, #dce7f5 100%);
+  z-index: 2;
+}
+
+.snowglobe-content {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.snowglobe-video {
+  width: 210px;
+  height: 210px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 4px solid var(--cream);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+}
+
+.snowglobe-base {
+  width: 224px;
+  margin: -18px auto 14px;
+  padding: 12px 16px 10px;
+  border-radius: 14px 14px 20px 20px;
+  background: linear-gradient(180deg, #8c4a24 0%, #522810 100%);
+  border: 3px solid var(--brass-gold);
+  color: var(--cream);
+  position: relative;
+  z-index: 4;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35);
+}
+
+.snowglobe-base strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 20px;
+  color: var(--brass-light);
+}
+
+.snowglobe-base span {
+  font-size: 13px;
+  opacity: 0.9;
+}
+
+.spotlight-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* Host Settings Form */
+.host-section {
+  padding: 14px 0;
+  border-top: 1.5px dashed rgba(140, 74, 36, 0.25);
+}
+
+.host-section:first-of-type {
+  border-top: none;
+  padding-top: 6px;
+}
+
+.host-section h3 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  color: var(--pine-dark);
+}
+
+.host-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.host-input {
+  flex: 1;
+  min-width: 160px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 2px solid #cbb18a;
+  background: #fffdf8;
+  color: var(--ink-brown);
+  font-size: 14px;
+}
+
+.guest-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.guest-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.65);
+  border: 1.5px solid #d9c099;
+}
+
+.status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  background: rgba(29, 89, 56, 0.14);
+  color: var(--pine-dark);
+}
+
+.status-chip.is-off {
+  background: rgba(185, 43, 39, 0.12);
+  color: var(--holly-red-dark);
+}
+
+/* Animations */
+@keyframes warmPulse {
+  from { opacity: 0.68; transform: scale(0.98); }
+  to { opacity: 1; transform: scale(1.04); }
+}
+
+@keyframes smokeRise {
+  0% { transform: translate(0, 0) scale(0.6); opacity: 0; }
+  20% { opacity: 0.72; }
+  70% { opacity: 0.45; }
+  100% { transform: translate(18px, -110px) scale(2.1); opacity: 0; }
+}
+
+@keyframes sleighFly {
+  0% { left: 108%; top: 14%; transform: rotate(4deg) scale(0.85); }
+  35% { top: 5%; transform: rotate(-3deg) scale(1.02); }
+  70% { top: 10%; transform: rotate(2deg) scale(0.96); }
+  100% { left: -34%; top: 4%; transform: rotate(-4deg) scale(0.82); }
+}
+
+@keyframes charDropIn {
+  0% { opacity: 0; transform: translate(-50%, -260%) scale(0.65); }
+  65% { opacity: 1; transform: translate(-50%, -86%) scale(1.08); }
+  100% { opacity: 1; transform: translate(-50%, -92%) scale(1); }
+}
