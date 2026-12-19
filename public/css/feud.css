@@ -665,14 +665,186 @@
 
 .feud-team-input {
   width: 100%;
-  padding: 7px 12px;
+  padding: 6px 10px;
   border-radius: 12px;
   border: 2px solid rgba(255, 226, 145, 0.45);
   background: rgba(255, 250, 240, 0.1);
   color: var(--cream);
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 700;
   text-align: center;
+}
+
+/* Always-Visible Scannable QR Badge Inside Holiday Feud */
+.feud-qr-badge {
+  position: absolute;
+  top: 8px;
+  right: 16px;
+  z-index: 28;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255, 248, 234, 0.97) 0%, rgba(243, 226, 195, 0.95) 100%);
+  border: 2.5px solid var(--brass-gold);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), inset 0 1px 0 #fff;
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.feud-qr-badge:hover {
+  transform: translateY(-2px) scale(1.02);
+  box-shadow: 0 10px 28px rgba(255, 212, 102, 0.35), 0 8px 20px rgba(0, 0, 0, 0.55);
+}
+
+.feud-qr-thumb {
+  width: 68px;
+  height: 68px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 2px solid var(--ink-brown);
+  background: #fff7e8;
+  flex-shrink: 0;
+}
+
+.feud-qr-thumb img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.feud-qr-copy {
+  text-align: left;
+  line-height: 1.15;
+}
+
+.feud-qr-copy strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--holly-red-dark);
+}
+
+.feud-qr-copy span {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  margin-top: 2px;
+}
+
+.feud-qr-copy .feud-qr-tap {
+  color: var(--pine-green);
+  font-weight: 800;
+}
+
+/* Interactive TV Lobby Team Roster Picker */
+.feud-roster-box {
+  margin: 0 0 8px;
+  padding: 7px 9px;
+  border-radius: 14px;
+  background: rgba(8, 13, 26, 0.56);
+  border: 1.5px solid rgba(255, 226, 145, 0.34);
+}
+
+.feud-roster-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--brass-light);
+}
+
+.feud-roster-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  max-height: 104px;
+  overflow-y: auto;
+  padding: 1px 0;
+}
+
+.feud-roster-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 5px 3px 4px;
+  border-radius: 999px;
+  background: rgba(255, 250, 240, 0.1);
+  border: 1.5px solid rgba(255, 226, 145, 0.28);
+  color: #fff7e8;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.feud-roster-chip.on-t1 {
+  background: rgba(185, 43, 39, 0.42);
+  border-color: #ffb8b0;
+}
+
+.feud-roster-chip.on-t2 {
+  background: rgba(26, 110, 74, 0.48);
+  border-color: #9be8bd;
+}
+
+.feud-roster-chip img {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  object-fit: contain;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 226, 145, 0.5);
+  flex-shrink: 0;
+}
+
+.feud-roster-name {
+  max-width: 82px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.feud-pick-btn {
+  border: 1.5px solid rgba(255, 226, 145, 0.35);
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
+  border-radius: 999px;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  line-height: 1.3;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.feud-pick-btn:hover {
+  transform: scale(1.08);
+  background: rgba(255, 226, 145, 0.28);
+}
+
+.feud-pick-btn.is-t1-on {
+  background: #cf3934;
+  border-color: var(--brass-light);
+}
+
+.feud-pick-btn.is-t2-on {
+  background: #1d7a4f;
+  border-color: var(--brass-light);
+}
+
+.feud-cast-member.is-removable {
+  cursor: pointer;
+}
+
+.feud-cast-member.is-removable:hover .feud-cast-tag {
+  background: #9e1b18;
+  color: #fff;
 }
 
 /* ==========================================================================

@@ -1910,8 +1910,27 @@
     btnPanRight.addEventListener('click', () => { setAutoDirector(false); if (activeDistrict < districts.length - 1) goToDistrict(activeDistrict + 1); });
     btnDirector.addEventListener('click', () => setAutoDirector(!autoDirector));
 
-    document.getElementById('qr-badge').addEventListener('click', () => openModal('modal-qr'));
-    document.getElementById('btn-show-big-qr').addEventListener('click', () => openModal('modal-qr'));
+    function showQrModal(mode = 'world') {
+      const isFeud = mode === 'feud';
+      const qrImg = document.getElementById('qr-big-img');
+      const qrTitle = document.getElementById('qr-modal-title');
+      const qrPill = document.getElementById('join-url-pill');
+      const qrSrc = `/api/qr?village=${encodeURIComponent(villageSlug)}${isFeud ? '&tab=feud' : ''}`;
+      if (qrImg) qrImg.src = qrSrc;
+      if (qrTitle) {
+        qrTitle.textContent = isFeud
+          ? '🎯 Scan to Join Holiday Feud!'
+          : `Join ${appState?.partyTitle || 'Langtry & Friends'}! 🎄🎸`;
+      }
+      if (qrPill && joinUrl) {
+        qrPill.textContent = isFeud ? `${joinUrl}?tab=feud` : joinUrl;
+      }
+      openModal('modal-qr');
+    }
+    window.__showHolidayQrModal = showQrModal;
+
+    document.getElementById('qr-badge').addEventListener('click', () => showQrModal('world'));
+    document.getElementById('btn-show-big-qr').addEventListener('click', () => showQrModal('world'));
     const santaBtn = document.getElementById('btn-santa-voice');
     if (santaBtn) {
       santaBtn.addEventListener('click', () => {
@@ -2197,7 +2216,8 @@
       window.HolidayFeudStage.init({
         villageSlug,
         isEmbed,
-        openQrModal: () => openModal('modal-qr'),
+        openQrModal: (mode = 'feud') =>
+          window.__showHolidayQrModal ? window.__showHolidayQrModal(mode) : openModal('modal-qr'),
         spawnSparkles: spawnSparkleBurst,
         getCharacters: () => appState?.characters || [],
         restoreVillageMusic: () => window.HolidayAudio.setDistrictTrack(isInterior ? 'interior' : districts[activeDistrict]?.id),

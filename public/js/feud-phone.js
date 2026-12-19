@@ -15,6 +15,7 @@ window.HolidayFeudPhone = (function () {
   let myTeamId = null;
   let statusMsg = '';
   let statusErr = false;
+  let showCharPicker = false;
   let prevFmSlotKey = null;
   let skipRestoreInputId = null;
 
@@ -357,23 +358,53 @@ window.HolidayFeudPhone = (function () {
     const maxTeam = feudState.maxTeamSize || 5;
     const t1Full = t1.members.length >= maxTeam && myTeamId !== t1.id;
     const t2Full = t2.members.length >= maxTeam && myTeamId !== t2.id;
+    const allChars = ctx.getAllChars() || [];
     const myStats = (feudState.leaderboard?.players || []).find((p) => p.charId === ident.charId) || null;
+    const t1Names = (t1.members || []).map((m) => m.name.split(/\s+/)[0]).join(', ');
+    const t2Names = (t2.members || []).map((m) => m.name.split(/\s+/)[0]).join(', ');
     let out = '';
 
-    // Identity + Team Picker + Team Rename Card
+    // Identity + Character Switcher + Team Picker + Team Rename Card
     out += `
       <div class="fp-card">
-        <div class="fp-row-between" style="margin-bottom:8px">
-          <span style="display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:700;color:var(--pine-dark)">
+        <div class="fp-row-between" style="margin-bottom:8px;gap:6px">
+          <span style="display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:700;color:var(--pine-dark);min-width:0">
             ${ident.heroUrl ? `<img class="fp-lb-avatar" src="${esc(ident.heroUrl)}" alt="${esc(ident.name)}" />` : '🧸'}
-            <span>Playing as <strong>${esc(ident.name)}</strong></span>
+            <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Playing as <strong>${esc(ident.name)}</strong></span>
           </span>
-          ${
-            myTeam
-              ? `<span class="fp-team-badge">${myTeam.emoji} ${esc(myTeam.name)}</span>`
-              : `<span style="font-size:11.5px;font-weight:800;color:var(--holly-red)">Pick a team! (Max ${maxTeam})</span>`
-          }
+          <span style="display:inline-flex;align-items:center;gap:5px;flex-shrink:0">
+            ${
+              allChars.length > 1
+                ? `<button id="fp-toggle-char-picker" type="button" class="btn-festive btn-cream" style="padding:4px 8px;font-size:11px">${showCharPicker ? 'Done' : 'Switch ▾'}</button>`
+                : ''
+            }
+            ${
+              myTeam
+                ? `<span class="fp-team-badge">${myTeam.emoji} ${esc(myTeam.name)}</span>`
+                : `<span style="font-size:11px;font-weight:800;color:var(--holly-red)">Pick team!</span>`
+            }
+          </span>
         </div>
+        ${
+          showCharPicker && allChars.length > 1
+            ? `<div style="margin-bottom:10px;padding:8px;border-radius:12px;background:#fff8e6;border:1.5px solid var(--brass-gold)">
+                 <div style="font-size:11.5px;font-weight:800;color:var(--pine-dark);margin-bottom:5px">Tap who you're playing as:</div>
+                 <div class="fp-claim-row" style="justify-content:flex-start">
+                   ${allChars
+                     .map((c) => {
+                       const img = (c.frames && c.frames.idle) || c.heroUrl;
+                       const isMe = c.id === ident.charId;
+                       return `
+                         <button type="button" class="fp-claim-chip" data-claim-char="${esc(c.id)}" style="${isMe ? 'background:var(--brass-light);border-color:var(--holly-red-dark)' : ''}">
+                           ${img ? `<img src="${esc(img)}" alt="${esc(c.name)}" />` : '<span>🧸</span>'}
+                           <span>${esc(c.name)}</span>
+                         </button>`;
+                     })
+                     .join('')}
+                 </div>
+               </div>`
+            : ''
+        }
         ${
           myStats
             ? `<div class="fp-stats-pills" style="margin-bottom:9px">
@@ -389,10 +420,12 @@ window.HolidayFeudPhone = (function () {
           <button type="button" class="fp-team-btn t1${myTeamId === t1.id ? ' is-selected' : ''}" data-join-team="${t1.id}"${t1Full ? ' disabled' : ''}>
             <strong>${t1.emoji} ${esc(t1.name)}</strong>
             <small>${t1Full ? `🔒 Full (${maxTeam}/${maxTeam})` : `${t1.members.length}/${maxTeam} on podium`}</small>
+            ${t1Names ? `<small style="opacity:0.85;font-size:10.5px;margin-top:2px">${esc(t1Names)}</small>` : ''}
           </button>
           <button type="button" class="fp-team-btn t2${myTeamId === t2.id ? ' is-selected' : ''}" data-join-team="${t2.id}"${t2Full ? ' disabled' : ''}>
             <strong>${t2.emoji} ${esc(t2.name)}</strong>
             <small>${t2Full ? `🔒 Full (${maxTeam}/${maxTeam})` : `${t2.members.length}/${maxTeam} on podium`}</small>
+            ${t2Names ? `<small style="opacity:0.85;font-size:10.5px;margin-top:2px">${esc(t2Names)}</small>` : ''}
           </button>
         </div>
         ${
@@ -686,11 +719,12 @@ window.HolidayFeudPhone = (function () {
             ✏️ Save Team Names
           </button>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
-            <button id="fh-draft" type="button" class="btn-festive btn-pine" style="font-size:13px">🎲 Auto-Draft Cast</button>
-            <button id="fh-mode-toggle" type="button" class="btn-festive btn-cream" style="font-size:12.5px">
-              Mode: ${feudState.judgeMode === 'host' ? '🎤 Manual MC' : '🤖 Auto-Judge'}
-            </button>
+            <button id="fh-draft" type="button" class="btn-festive btn-pine" style="font-size:12.5px">🎲 Auto-Draft</button>
+            <button id="fh-clear-teams" type="button" class="btn-festive btn-cream" style="font-size:12.5px">🧹 Clear Teams</button>
           </div>
+          <button id="fh-mode-toggle" type="button" class="btn-festive btn-cream" style="width:100%;margin-bottom:8px;font-size:12.5px">
+            Mode: ${feudState.judgeMode === 'host' ? '🎤 Manual MC' : '🤖 Auto-Judge'}
+          </button>
           <button id="fh-start" type="button" class="btn-festive btn-brass" style="width:100%;padding:13px">
             🎬 Start Round 1 Face-Off!
           </button>
@@ -825,13 +859,21 @@ window.HolidayFeudPhone = (function () {
       launchBtn.onclick = () => api('open').catch((e) => setStatus(e.message, true));
     }
 
-    // Character Gate Controls
+    // Character Gate & Quick Switcher Controls
     const goStudio = document.getElementById('fp-go-studio');
     if (goStudio) {
       goStudio.onclick = () => ctx.openStudioTab();
     }
+    const togglePicker = document.getElementById('fp-toggle-char-picker');
+    if (togglePicker) {
+      togglePicker.onclick = () => {
+        showCharPicker = !showCharPicker;
+        render();
+      };
+    }
     document.querySelectorAll('[data-claim-char]').forEach((btn) => {
       btn.onclick = () => {
+        showCharPicker = false;
         ctx.selectChar(btn.dataset.claimChar);
         setStatus('');
       };
@@ -1099,6 +1141,8 @@ window.HolidayFeudPhone = (function () {
     if (fhNextRd) fhNextRd.onclick = () => api('next-round').catch(() => {});
     const fhDraft = document.getElementById('fh-draft');
     if (fhDraft) fhDraft.onclick = () => api('auto-draft').catch(() => {});
+    const fhClear = document.getElementById('fh-clear-teams');
+    if (fhClear) fhClear.onclick = () => api('clear-teams').catch(() => {});
     const fhStart = document.getElementById('fh-start');
     if (fhStart) {
       fhStart.onclick = () => {

@@ -190,12 +190,14 @@ app.get('/api/state', (req, res) => {
   });
 });
 
-// Live QR Code SVG
+// Live QR Code SVG (supports ?tab=feud to jump phones straight into Holiday Feud!)
 app.get('/api/qr', async (req, res) => {
   try {
     const slug = resolveSlug(req);
     const baseUrl = getBaseUrl(req);
-    const joinUrl = slug === store.DEFAULT_SLUG ? `${baseUrl}/join` : `${baseUrl}/v/${slug}/join`;
+    const tab = req.query.tab === 'feud' ? '?tab=feud' : '';
+    const joinUrl =
+      (slug === store.DEFAULT_SLUG ? `${baseUrl}/join` : `${baseUrl}/v/${slug}/join`) + tab;
     const svg = await QRCode.toString(joinUrl, {
       type: 'svg',
       margin: 1,
@@ -1468,6 +1470,12 @@ app.post('/api/feud/rename-team', (req, res) => {
 app.post('/api/feud/leave-team', (req, res) => {
   const slug = resolveSlug(req);
   feud.leaveTeam(slug, req.body?.charId || req.body?.playerId);
+  res.json({ feud: broadcastFeud(slug) });
+});
+
+app.post('/api/feud/clear-teams', (req, res) => {
+  const slug = resolveSlug(req);
+  feud.clearTeams(slug);
   res.json({ feud: broadcastFeud(slug) });
 });
 

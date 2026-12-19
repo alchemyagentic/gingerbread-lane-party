@@ -367,6 +367,7 @@ window.HolidayFeudStage = (function () {
     }
 
     const maxTeam = state?.maxTeamSize || 5;
+    const isLobby = state?.phase === 'lobby';
     members.slice(0, maxTeam).forEach((m) => {
       const liveChar = m.charId ? villageChars.find((c) => c.id === m.charId) : null;
       const imgUrl = (liveChar?.frames && liveChar.frames.idle) || liveChar?.heroUrl || m.heroUrl;
@@ -376,13 +377,17 @@ window.HolidayFeudStage = (function () {
         ((buzzedCharId && m.charId === buzzedCharId) || (buzzedName && m.name === buzzedName));
 
       const node = document.createElement('div');
-      node.className = `feud-cast-member${isBuzzed ? ' is-buzzed' : ''}`;
+      node.className = `feud-cast-member${isBuzzed ? ' is-buzzed' : ''}${isLobby ? ' is-removable' : ''}`;
       node.dataset.charId = m.charId || '';
       node.dataset.playerName = m.name || '';
+      if (isLobby && m.charId) {
+        node.title = `Click to remove ${m.name} from ${team.name}`;
+        node.onclick = () => api('leave-team', { charId: m.charId }).catch(() => {});
+      }
       if (imgUrl) {
-        node.innerHTML = `<img src="${esc(imgUrl)}" alt="${esc(m.name)}" /><div class="feud-cast-tag">${esc(m.name)}</div>`;
+        node.innerHTML = `<img src="${esc(imgUrl)}" alt="${esc(m.name)}" /><div class="feud-cast-tag">${esc(m.name)}${isLobby ? ' ×' : ''}</div>`;
       } else {
-        node.innerHTML = `<div class="feud-cast-avatar-fallback">${m.subjectType === 'pet' ? '🐾' : esc(team.emoji)}</div><div class="feud-cast-tag">${esc(m.name)}</div>`;
+        node.innerHTML = `<div class="feud-cast-avatar-fallback">${m.subjectType === 'pet' ? '🐾' : esc(team.emoji)}</div><div class="feud-cast-tag">${esc(m.name)}${isLobby ? ' ×' : ''}</div>`;
       }
       container.appendChild(node);
     });
@@ -438,11 +443,15 @@ window.HolidayFeudStage = (function () {
 
   function renderLobbyBoard() {
     const [t1, t2] = state.teams;
+    const maxTeam = state.maxTeamSize || 5;
     const cats = state.availableCategories || [];
     const selectedCats = new Set(state.categories || ['all']);
     const lb = state.leaderboard || null;
     const topPlayers = (lb?.players || []).slice(0, 3);
     const medals = ['🥇', '🥈', '🥉'];
+    const villageChars = ctx.getCharacters() || [];
+    const t1Ids = new Set((t1.members || []).map((m) => m.charId));
+    const t2Ids = new Set((t2.members || []).map((m) => m.charId));
 
     // Preserve focused team-name input value/caret across background WebSocket syncs
     const activeEl = document.activeElement;
@@ -457,51 +466,82 @@ window.HolidayFeudStage = (function () {
         : null;
 
     els.boardFrame.innerHTML = `
-      <div class="feud-lobby-title">
-        <h2>★ North Pole Nashville Holiday Feud ★</h2>
-        <p>Christmas Chaos • Pop Culture • Nashville • Sports • Hot Takes (Up to ${state.maxTeamSize || 5} Characters per Team!)</p>
+      <div class="feud-lobby-title" style="margin-bottom:6px">
+        <h2 style="font-size:clamp(19px,2.1vw,28px)">★ North Pole Nashville Holiday Feud ★</h2>
       </div>
 
-      <div class="feud-lobby-teams-edit">
+      <div class="feud-lobby-teams-edit" style="margin-bottom:7px">
         <input id="feud-edit-t1" class="feud-team-input" value="${esc(savedInput?.id === 'feud-edit-t1' ? savedInput.value : t1.name)}" maxlength="22" placeholder="Team 1 Name" aria-label="Team 1 Name" />
         <input id="feud-edit-t2" class="feud-team-input" value="${esc(savedInput?.id === 'feud-edit-t2' ? savedInput.value : t2.name)}" maxlength="22" placeholder="Team 2 Name" aria-label="Team 2 Name" />
       </div>
 
-      <div class="feud-cat-grid" id="feud-lobby-cats">
+      ${
+        villageChars.length
+          ? `<div class="feud-roster-box">
+              <div class="feud-roster-head">
+                <span>👥 Pick Your Teams — tap ${t1.emoji} or ${t2.emoji} (max ${maxTeam}/side) or join on phones!</span>
+                <span>${t1.emoji} ${t1.members.length}/${maxTeam} · ${t2.emoji} ${t2.members.length}/${maxTeam}</span>
+              </div>
+              <div class="feud-roster-grid">
+                ${villageChars
+                  .map((c) => {
+                    const img = (c.frames && c.frames.idle) || c.heroUrl;
+                    const on1 = t1Ids.has(c.id);
+                    const on2 = t2Ids.has(c.id);
+                    return `
+                      <div class="feud-roster-chip${on1 ? ' on-t1' : on2 ? ' on-t2' : ''}">
+                        ${img ? `<img src="${esc(img)}" alt="${esc(c.name)}" />` : `<span>${c.subjectType === 'pet' ? '🐾' : '🧸'}</span>`}
+                        <span class="feud-roster-name" title="${esc(c.name)}">${esc(c.name)}</span>
+                        <button type="button" class="feud-pick-btn${on1 ? ' is-t1-on' : ''}" data-pick-char="${esc(c.id)}" data-pick-team="team-1" title="${on1 ? 'Remove from ' + esc(t1.name) : 'Add to ' + esc(t1.name)}">${t1.emoji}</button>
+                        <button type="button" class="feud-pick-btn${on2 ? ' is-t2-on' : ''}" data-pick-char="${esc(c.id)}" data-pick-team="team-2" title="${on2 ? 'Remove from ' + esc(t2.name) : 'Add to ' + esc(t2.name)}">${t2.emoji}</button>
+                      </div>`;
+                  })
+                  .join('')}
+              </div>
+            </div>`
+          : `<div class="feud-roster-box" style="text-align:center;font-size:12px;color:rgba(255,247,232,0.88)">
+               📱 Scan the QR code on the right to sculpt your character &amp; join a team!
+             </div>`
+      }
+
+      <div class="feud-cat-grid" id="feud-lobby-cats" style="margin:6px 0">
         ${cats
           .map(
             (c) => `
-          <button type="button" class="feud-cat-pill${selectedCats.has(c.id) ? ' is-selected' : ''}" data-cat="${esc(c.id)}">
+          <button type="button" class="feud-cat-pill${selectedCats.has(c.id) ? ' is-selected' : ''}" data-cat="${esc(c.id)}" style="padding:4px 9px;font-size:11.5px">
             ${c.emoji} ${esc(c.name)}
           </button>`
           )
           .join('')}
       </div>
 
-      <div class="feud-lobby-options">
+      <div class="feud-lobby-options" style="margin:6px 0 8px">
         <select id="feud-opt-rounds" class="feud-opt-select" aria-label="Number of rounds">
-          <option value="3"${state.totalRounds === 3 ? ' selected' : ''}>3 Rounds (Quick)</option>
-          <option value="4"${state.totalRounds === 4 ? ' selected' : ''}>4 Rounds (Classic + 2X &amp; 3X)</option>
-          <option value="5"${state.totalRounds === 5 ? ' selected' : ''}>5 Rounds (Full Show)</option>
+          <option value="3"${state.totalRounds === 3 ? ' selected' : ''}>3 Rounds</option>
+          <option value="4"${state.totalRounds === 4 ? ' selected' : ''}>4 Rounds (2X &amp; 3X)</option>
+          <option value="5"${state.totalRounds === 5 ? ' selected' : ''}>5 Rounds</option>
         </select>
         <select id="feud-opt-judge" class="feud-opt-select" aria-label="Judging mode">
-          <option value="hybrid"${state.judgeMode === 'hybrid' ? ' selected' : ''}>🤖 Smart Auto-Judge (Everyone Plays!)</option>
-          <option value="host"${state.judgeMode === 'host' ? ' selected' : ''}>🎤 Live Host MC Mode (Phone Cue Cards)</option>
+          <option value="hybrid"${state.judgeMode === 'hybrid' ? ' selected' : ''}>🤖 Smart Auto-Judge</option>
+          <option value="host"${state.judgeMode === 'host' ? ' selected' : ''}>🎤 Live Host MC</option>
         </select>
-        <button id="feud-btn-draft" type="button" class="btn-festive btn-pine" style="padding:7px 14px;font-size:13px">
-          🎲 Auto-Draft Cast
+        <button id="feud-btn-draft" type="button" class="btn-festive btn-pine" style="padding:6px 11px;font-size:12px">
+          🎲 Auto-Draft
+        </button>
+        <button id="feud-btn-clear-teams" type="button" class="btn-festive btn-cream" style="padding:6px 11px;font-size:12px">
+          🧹 Clear
         </button>
       </div>
 
       <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap">
-        <button id="feud-btn-start" type="button" class="btn-festive btn-brass" style="padding:11px 28px;font-size:17px">
+        <button id="feud-btn-start" type="button" class="btn-festive btn-brass" style="padding:9px 26px;font-size:16px">
           🎬 Start Holiday Feud!
         </button>
       </div>
 
       ${
         lb && (lb.gamesPlayed > 0 || topPlayers.length > 0)
-          ? `<div class="feud-lobby-stats">
+          ? `<div class="feud-lobby-stats" style="margin-top:7px;padding:4px 10px">
               ${lb.gamesPlayed > 0 ? `<span>🏆 <strong>${lb.gamesPlayed}</strong> ${lb.gamesPlayed === 1 ? 'Match' : 'Matches'}</span>` : ''}
               ${lb.highTeamScore ? `<span>🔥 Record: <strong>${esc(lb.highTeamScore.teamName)} (${lb.highTeamScore.score})</strong></span>` : ''}
               ${topPlayers.map((p, idx) => `<span>${medals[idx] || '⭐'} <strong>${esc(p.name)}</strong> ${p.pointsContributed || 0} pts</span>`).join('')}
@@ -517,6 +557,26 @@ window.HolidayFeudStage = (function () {
         try { restored.setSelectionRange(savedInput.start, savedInput.end); } catch (_) {}
       }
     }
+
+    // Wire manual roster picker buttons
+    els.boardFrame.querySelectorAll('[data-pick-char]').forEach((btn) => {
+      btn.onclick = async () => {
+        const charId = btn.dataset.pickChar;
+        const teamId = btn.dataset.pickTeam;
+        const alreadyOn =
+          (teamId === 'team-1' && t1Ids.has(charId)) || (teamId === 'team-2' && t2Ids.has(charId));
+        try {
+          if (alreadyOn) {
+            await api('leave-team', { charId });
+          } else {
+            await api('join-team', { teamId, charId });
+          }
+        } catch (err) {
+          if (window.HolidayAudio) window.HolidayAudio.playFeudDuplicate();
+          showCaption(`⚠️ ${err.message}`, { isAlert: true, ms: 3200 });
+        }
+      };
+    });
 
     // Wire lobby controls
     els.boardFrame.querySelectorAll('[data-cat]').forEach((btn) => {
@@ -550,6 +610,7 @@ window.HolidayFeudStage = (function () {
       api('config', { judgeMode: e.target.value }).catch(() => {});
     };
     document.getElementById('feud-btn-draft').onclick = () => api('auto-draft').catch(() => {});
+    document.getElementById('feud-btn-clear-teams').onclick = () => api('clear-teams').catch(() => {});
     document.getElementById('feud-btn-start').onclick = () => {
       if (!musicManuallyStopped && window.HolidayAudio && !window.HolidayAudio.musicPlaying) {
         window.HolidayAudio.startMusic('feud-theme');
@@ -808,9 +869,8 @@ window.HolidayFeudStage = (function () {
     els.podiumBanner.innerHTML = '';
 
     if (p === 'lobby') {
-      const maxTeam = state.maxTeamSize || 5;
       els.podiumBanner.innerHTML = `
-        <div class="feud-callout-pill is-gold">📱 Sculpt your character in Studio, then open 🎯 Feud to join a team (max ${maxTeam}/side) &amp; name it!</div>
+        <div class="feud-callout-pill is-gold">📱 Scan the QR code (top-right) on phones, OR tap 🎄 / 🎸 above to pick your teams!</div>
       `;
       return;
     }
@@ -1101,7 +1161,8 @@ window.HolidayFeudStage = (function () {
 
   function wireControls() {
     els.dockExit.onclick = () => close().catch(() => {});
-    els.dockQr.onclick = () => ctx.openQrModal();
+    els.dockQr.onclick = () => ctx.openQrModal('feud');
+    if (els.qrBadge) els.qrBadge.onclick = () => ctx.openQrModal('feud');
     els.dockStrike.onclick = () => api('strike').catch(() => {});
     els.dockResetBuzz.onclick = () => api('reset-buzzer').catch(() => {});
     els.dockSkip.onclick = () => api('skip-question').catch(() => {});
@@ -1213,6 +1274,8 @@ window.HolidayFeudStage = (function () {
       castRight: document.getElementById('feud-cast-right'),
       boardFrame: document.getElementById('feud-board-frame'),
       podiumBanner: document.getElementById('feud-podium-banner'),
+      qrBadge: document.getElementById('feud-qr-badge'),
+      qrImg: document.getElementById('feud-qr-img'),
       strikeFlash: document.getElementById('feud-strike-flash'),
       voiceCaption: document.getElementById('feud-voice-caption'),
       dockGuessForm: document.getElementById('feud-dock-guess-form'),
@@ -1229,6 +1292,9 @@ window.HolidayFeudStage = (function () {
       dockQr: document.getElementById('feud-dock-qr'),
       dockExit: document.getElementById('feud-dock-exit'),
     };
+    if (els.qrImg) {
+      els.qrImg.src = `/api/qr?village=${encodeURIComponent(ctx.villageSlug)}&tab=feud`;
+    }
     if (window.HolidayAudio && typeof window.HolidayAudio.onMusicChange === 'function') {
       window.HolidayAudio.onMusicChange((playing) => updateMusicButton(playing));
     }
@@ -1241,6 +1307,7 @@ window.HolidayFeudStage = (function () {
     if (!state?.active) return;
     renderCastLineup(els.castLeft, state.teams[0], state.faceoff?.buzzedTeamId === 'team-1');
     renderCastLineup(els.castRight, state.teams[1], state.faceoff?.buzzedTeamId === 'team-2');
+    if (state.phase === 'lobby') renderLobbyBoard();
   }
 
   return { init, onSync, onCue, onReaction, refreshCast, open, close, isActive: () => Boolean(state?.active) };

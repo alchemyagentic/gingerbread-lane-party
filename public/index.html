@@ -11,7 +11,7 @@
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>" />
     <link rel="stylesheet" href="/css/theme.css?v=6" />
     <link rel="stylesheet" href="/css/stage.css?v=10" />
-    <link rel="stylesheet" href="/css/feud.css?v=5" />
+    <link rel="stylesheet" href="/css/feud.css?v=6" />
     <script type="module" src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"></script>
   </head>
   <body class="stage-page">
@@ -178,6 +178,18 @@
 
           <!-- Center Face-Off Podium Callout / Play-or-Pass / Next Round Banner -->
           <div id="feud-podium-banner" class="feud-podium-banner"></div>
+
+          <!-- Always-Visible Scannable Phone QR Code for Holiday Feud -->
+          <button id="feud-qr-badge" class="feud-qr-badge" type="button" title="Scan with any phone to join Holiday Feud — click to enlarge!">
+            <div class="feud-qr-thumb">
+              <img id="feud-qr-img" src="/api/qr?tab=feud" alt="Scan to join Holiday Feud on your phone" />
+            </div>
+            <div class="feud-qr-copy">
+              <strong>📱 Join Feud</strong>
+              <span>Scan on Phone</span>
+              <span class="feud-qr-tap">Tap to enlarge ↗</span>
+            </div>
+          </button>
         </div>
 
         <!-- Giant Red Strike X Flash Overlay -->
@@ -387,8 +399,8 @@
 
     <script src="/js/audio.js?v=10"></script>
     <script src="/js/puppet.js?v=5"></script>
-    <script src="/js/feud-stage.js?v=6"></script>
+    <script src="/js/feud-stage.js?v=7"></script>
     <script src="/js/santa-voice.js?v=2"></script>
-    <script src="/js/stage.js?v=16"></script>
+    <script src="/js/stage.js?v=17"></script>
   </body>
 </html>
