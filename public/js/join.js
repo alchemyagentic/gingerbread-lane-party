@@ -160,11 +160,11 @@
   function renderKidSwitcher() {
     const el = document.getElementById('kid-switcher');
     const mine = myKidIds.map((id) => allCharacters.find((c) => c.id === id)).filter(Boolean);
-    if (!mine.length) {
-      el.innerHTML = '';
-      return;
-    }
+    const others = allCharacters.filter((c) => !myKidIds.includes(c.id));
+
     el.innerHTML = '';
+    if (!mine.length && !others.length) return;
+
     for (const k of mine) {
       const chip = document.createElement('button');
       chip.type = 'button';
@@ -177,12 +177,39 @@
       };
       el.appendChild(chip);
     }
-    const addChip = document.createElement('button');
-    addChip.type = 'button';
-    addChip.className = `kid-chip${activeTab === 'studio' ? ' is-active' : ''}`;
-    addChip.textContent = '➕ New';
-    addChip.onclick = () => switchTab('studio');
-    el.appendChild(addChip);
+
+    if (others.length) {
+      const sel = document.createElement('select');
+      sel.className = 'kid-chip';
+      sel.style.cssText = 'cursor:pointer; max-width:210px; appearance:auto;';
+      const placeholder = document.createElement('option');
+      placeholder.value = '';
+      placeholder.textContent = mine.length ? '🎭 Switch Character...' : '🎭 Already in village? Pick yours...';
+      sel.appendChild(placeholder);
+      for (const c of others) {
+        const opt = document.createElement('option');
+        opt.value = c.id;
+        opt.textContent = `${c.subjectType === 'pet' ? '🐾' : '🎄'} ${c.name}`;
+        sel.appendChild(opt);
+      }
+      sel.onchange = () => {
+        if (!sel.value) return;
+        saveKidId(sel.value);
+        activeCharId = sel.value;
+        aiVoiceTouched = false;
+        switchTab('play');
+      };
+      el.appendChild(sel);
+    }
+
+    if (mine.length) {
+      const addChip = document.createElement('button');
+      addChip.type = 'button';
+      addChip.className = `kid-chip${activeTab === 'studio' ? ' is-active' : ''}`;
+      addChip.textContent = '➕ New';
+      addChip.onclick = () => switchTab('studio');
+      el.appendChild(addChip);
+    }
   }
 
   // =========================================================================

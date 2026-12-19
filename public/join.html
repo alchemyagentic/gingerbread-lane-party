@@ -246,6 +246,50 @@
             </div>
           </div>
 
+          <div id="play-status" class="status-banner"></div>
+
+          <!-- 🎨 ONE-TAP ART STYLE SWITCHER & RE-ROLL LOOK (Always Love Your Character!) -->
+          <div class="section-block">
+            <div class="style-remix-box">
+              <div class="section-label" style="margin-bottom: 4px">
+                🎨 Switch Art Style / Re-Roll Look
+                <small>Uses your saved photo!</small>
+              </div>
+              <p style="margin: 0 0 8px; font-size: 11.5px; color: var(--ink-soft)">
+                Want a fresh take? Switch between Alchemy 1:12, 3D Movie Star, Plushie, Ghibli, or 1960s Clay — or tap Re-Roll for a brand-new pose &amp; glow!
+              </p>
+              <div id="play-styles" class="style-remix-grid"></div>
+              <button id="btn-reroll-look" class="btn-festive btn-cream" style="width: 100%; margin-top: 9px; padding: 9px 12px; font-size: 13.5px" type="button">
+                🎲 Re-Roll Fresh Look in Current Style (~12s)
+              </button>
+            </div>
+          </div>
+
+          <div class="section-block">
+            <div class="section-label">
+              👕 True Wardrobe Closet
+              <small>Resculpts your character!</small>
+            </div>
+            <div id="play-outfits" class="picker-grid"></div>
+            <div style="margin-top: 10px; padding: 10px 11px; border-radius: 14px; background: rgba(255,253,248,0.85); border: 1.5px solid #d5ba90">
+              <div style="font-size: 12px; font-weight: 800; color: var(--pine-dark); margin-bottom: 6px">
+                ✨ Customize Clothes, Shoes, Hat or Details (No Re-Upload!)
+              </div>
+              <div style="display: flex; gap: 7px; flex-wrap: wrap">
+                <input
+                  id="play-custom-notes"
+                  class="field-input"
+                  style="flex: 1; min-width: 180px; padding: 8px 11px; font-size: 13px"
+                  maxlength="150"
+                  placeholder="e.g. ugly sweater, dark jeans, sneakers, no hat"
+                />
+                <button id="btn-apply-custom-notes" class="btn-festive btn-pine" style="padding: 8px 12px; font-size: 12.5px; white-space: nowrap" type="button">
+                  ✨ Tailor (~12s)
+                </button>
+              </div>
+            </div>
+          </div>
+
           <!-- 📱 9:16 VERTICAL TIKTOK / INSTAGRAM REELS & STORIES STUDIO! -->
           <div class="section-block">
             <div class="reel-studio-box">
@@ -360,50 +404,6 @@
             </div>
           </div>
 
-          <div id="play-status" class="status-banner"></div>
-
-          <!-- 🎨 ONE-TAP ART STYLE SWITCHER & RE-ROLL LOOK (Always Love Your Character!) -->
-          <div class="section-block">
-            <div class="style-remix-box">
-              <div class="section-label" style="margin-bottom: 4px">
-                🎨 Switch Art Style / Re-Roll Look
-                <small>Uses your saved photo!</small>
-              </div>
-              <p style="margin: 0 0 8px; font-size: 11.5px; color: var(--ink-soft)">
-                Want a fresh take? Switch between 3D Movie Star, Plushie, Ghibli, or 1960s Clay — or tap Re-Roll for a brand-new pose &amp; glow!
-              </p>
-              <div id="play-styles" class="style-remix-grid"></div>
-              <button id="btn-reroll-look" class="btn-festive btn-cream" style="width: 100%; margin-top: 9px; padding: 9px 12px; font-size: 13.5px" type="button">
-                🎲 Re-Roll Fresh Look in Current Style (~12s)
-              </button>
-            </div>
-          </div>
-
-          <div class="section-block">
-            <div class="section-label">
-              👕 True Wardrobe Closet
-              <small>Resculpts your character!</small>
-            </div>
-            <div id="play-outfits" class="picker-grid"></div>
-            <div style="margin-top: 10px; padding: 10px 11px; border-radius: 14px; background: rgba(255,253,248,0.85); border: 1.5px solid #d5ba90">
-              <div style="font-size: 12px; font-weight: 800; color: var(--pine-dark); margin-bottom: 6px">
-                ✨ Customize Clothes, Shoes, Hat or Details (No Re-Upload!)
-              </div>
-              <div style="display: flex; gap: 7px; flex-wrap: wrap">
-                <input
-                  id="play-custom-notes"
-                  class="field-input"
-                  style="flex: 1; min-width: 180px; padding: 8px 11px; font-size: 13px"
-                  maxlength="150"
-                  placeholder="e.g. ugly sweater, dark jeans, sneakers, no hat"
-                />
-                <button id="btn-apply-custom-notes" class="btn-festive btn-pine" style="padding: 8px 12px; font-size: 12.5px; white-space: nowrap" type="button">
-                  ✨ Tailor (~12s)
-                </button>
-              </div>
-            </div>
-          </div>
-
           <div class="section-block">
             <div class="section-label">📍 Walk Anywhere in the World!</div>
             <div id="play-zones" class="zone-row"></div>
@@ -462,6 +462,6 @@
 
     <script src="/js/wav-recorder.js?v=5"></script>
     <script src="/js/feud-phone.js?v=4"></script>
-    <script src="/js/join.js?v=12"></script>
+    <script src="/js/join.js?v=13"></script>
   </body>
 </html>
