@@ -8,8 +8,9 @@ class HolidayAudio {
     this.muted = false;
     this.musicPlaying = false;
     this.ducked = false;
-    this.baseMusicVolume = 0.34;
-    this.currentTrackKey = 'vintage-1964';
+    this.baseMusicVolume = 0.48;
+    this.currentTrackKey = 'langtry-welcome';
+    this.lastVillageTrackKey = 'langtry-welcome';
     this.musicEl = null;
     this.fadeInterval = null;
     this.announcerEl = null;
@@ -18,26 +19,358 @@ class HolidayAudio {
     this.feudVoiceCache = new Map();
     this.musicListeners = new Set();
 
+    // Suggested party play order: 1 (opener), 2 (dance), 4 (kids WOOF!), 3 (Hoboken jazz), 5 (Feud), 6 (big finale)
+    this.jukeboxOrder = [
+      'langtry-welcome',
+      'langtry-boots',
+      'langtry-heist',
+      'langtry-washington',
+      'langtry-feud',
+      'langtry-12days',
+    ];
+
     this.tracks = {
+      'langtry-welcome': {
+        url: '/assets/audio/music/langtry-welcome.m4a',
+        emoji: '🎄',
+        label: 'Welcome to North Pole Nashville',
+        subtitle: '1960s Big Band Party Opener • Langtry & Friends',
+        isCustom: true,
+        lyrics: `[Intro]
+(Spoken, warm narrator) Gather 'round, everybody... this is the story of the night Nashville moved to the North Pole.
+
+[Verse 1]
+Snow came down on Broadway, every neon sign aglow
+The fiddles started jingling and the steel guitars said "Ho!"
+From the Hudson to Music Row, the sleigh came in at eight
+With a doghouse full of reindeer and two dogs who couldn't wait
+
+[Pre-Chorus]
+So pull on your ugliest sweater (yes, that one!)
+Jeans and sneakers, now the party's begun
+
+[Chorus]
+Hey, hey, Langtry and Friends! (Langtry and Friends!)
+North Pole Nashville, the cocoa's on again
+Ring that bell till the neighbors call
+Merry Christmas, y'all, one and all!
+
+[Verse 2]
+There's Franco in the doorway in a sweater three sizes wide
+He's guarding all the gingerbread (mostly guarding it inside)
+And Rooney shakes his sleigh bells in his tiny cowboy hat
+Santa checked his list and grinned, "Now, I can work with that"
+
+[Pre-Chorus]
+So grab a cookie, grab a friend (grab two!)
+There's a seat by the fire with a name tag for you
+
+[Chorus]
+Hey, hey, Langtry and Friends! (Langtry and Friends!)
+North Pole Nashville, the cocoa's on again
+Ring that bell till the neighbors call
+Merry Christmas, y'all, one and all!
+
+[Bridge]
+(Spoken) Now some folks say Santa lives up north... and some folks say Nashville...
+(Sung) Tonight it's both, tonight it's here
+Every cousin, every neighbor, every friend of a friend this year
+
+[Final Chorus]
+Hey, hey, Langtry and Friends! (Langtry and Friends!)
+North Pole Nashville, the cocoa's on again
+Ring that bell till the neighbors call
+Merry Christmas, y'all, one and all!
+
+[Outro]
+(Kids choir) One and all!
+(Narrator) And a very merry Langtry Christmas to you.`,
+      },
+      'langtry-boots': {
+        url: '/assets/audio/music/langtry-boots.m4a',
+        emoji: '🤠',
+        label: 'Santa Traded His Sleigh for Boots',
+        subtitle: 'Honky-Tonk Country Dance • Stomp-Along!',
+        isCustom: true,
+        lyrics: `[Intro]
+(Crowd) One, two, three, STOMP!
+
+[Verse 1]
+The reindeer threw a horseshoe out on Lower Broad
+Santa saw a neon boot and gave a little nod
+He walked in size thirteen, he strutted out fourteen
+The shiniest red cowboy boots that Music Row has seen
+
+[Chorus]
+Santa traded his sleigh for boots! (Stomp! Stomp!)
+Rhinestones on the big red suit
+Ugly sweater blinking, playing half a tune
+It's a ho-ho-honky-tonk Christmas, boot-scootin' by the moon!
+
+[Verse 2]
+Mrs. Claus grabbed the fiddle, the elves all formed a line
+Grandma's sweater's flashing and it's flashing out of time
+Jeans and sneakers stomping on a sticky wooden floor
+"Hey, Santa, can you two-step?" (He said, "Never tried before!")
+
+[Chorus]
+Santa traded his sleigh for boots! (Stomp! Stomp!)
+Rhinestones on the big red suit
+Ugly sweater blinking, playing half a tune
+It's a ho-ho-honky-tonk Christmas, boot-scootin' by the moon!
+
+[Bridge]
+Who's got the twang? (We got the twang!)
+Who's got the jingle? (We got the jingle!)
+Who's got the boots? (Santa's got the boots!)
+Then everybody, everybody, stomp it to the roof!
+
+[Final Chorus]
+Santa traded his sleigh for boots! (Stomp! Stomp!)
+Rhinestones on the big red suit
+Ugly sweater blinking, playing half a tune
+It's a ho-ho-honky-tonk Christmas, boot-scootin' by the moon!
+
+[Outro]
+(Spoken) Reindeer's double-parked, Santa. Let's go!
+(Crowd) Yee-haw!`,
+      },
+      'langtry-heist': {
+        url: '/assets/audio/music/langtry-heist.m4a',
+        emoji: '🐾',
+        label: "Franco & Rooney's Gingerbread Heist",
+        subtitle: 'Kids Sing-Along • Everybody Yells WOOF!',
+        isCustom: true,
+        lyrics: `[Intro]
+(Storyteller) Shhh... this is a true story. Mostly.
+
+[Verse 1]
+Franco's got a sweater and a very sneaky plan (WOOF!)
+Floppy ears, curly tail, the cookie-snatching man (WOOF!)
+He spotted Santa's gingerbread, a tower stacked up high
+And he whispered to his buddy, "Rooney, wanna help me try?"
+
+[Pre-Chorus]
+But Rooney's on the Nice List, the VIP section, too
+With a holly red bandana and a cowboy hat (yahoo!)
+
+[Chorus]
+Sneak, sneak, tiptoe, tiptoe (WOOF! WOOF!)
+Past the tree and the mistletoe (WOOF! WOOF!)
+Santa's checking twice, so you'd better be quick
+It's the great big gingerbread heist!
+
+[Verse 2]
+Franco did the lookout, Rooney rang his bells too loud (WOOF!)
+Jingle-jingle went the dog in front of the whole crowd (WOOF!)
+Santa turned around and said, "Well, what have we got here?"
+Franco had a cookie and a crumb on every ear
+
+[Chorus]
+Sneak, sneak, tiptoe, tiptoe (WOOF! WOOF!)
+Past the tree and the mistletoe (WOOF! WOOF!)
+Santa's checking twice, so you'd better be quick
+It's the great big gingerbread heist!
+
+[Bridge]
+(Storyteller) So what did Santa do?
+(Kids) What did Santa do?!
+(Storyteller) He laughed, gave each a cookie, and wrote it in his book...
+Franco: "Nice-ish." Rooney: "Still nice." Now everybody look!
+
+[Final Chorus]
+Sneak, sneak, tiptoe, tiptoe (WOOF! WOOF!)
+Past the tree and the mistletoe (WOOF! WOOF!)
+Santa's checking twice, so you'd better be quick
+It's the great big gingerbread heist!
+
+[Outro]
+(Kids) One more time!
+(Everyone) WOOF!
+(Storyteller) Franco... put the cookie down.`,
+      },
+      'langtry-washington': {
+        url: '/assets/audio/music/langtry-washington.m4a',
+        emoji: '🗽',
+        label: 'Christmas on Washington Street',
+        subtitle: 'Hoboken, NJ 1950s Crooner Jazz',
+        isCustom: true,
+        lyrics: `[Verse 1]
+The brownstones wear their wreaths like they're dressed for a dance
+Every stoop's got a snowman with a scarf and a stance
+There's a line round the bakery, sugar on the breeze
+And somebody's grandma's yelling "Shut the door, you'll freeze!"
+
+[Chorus]
+Meet me on Washington Street
+Where the snow's coming down and the pastries are sweet
+The whole city's skyline is glowing red and green
+Hoboken at Christmas, dressed up like a dream
+
+[Verse 2]
+We'll walk down to the river where the cold wind stings
+And watch Manhattan sparkle like a box of diamond rings
+Hot cocoa in a paper cup, your hand inside my coat
+Just a Jersey kind of Christmas on a postcard no one wrote
+
+[Chorus]
+Meet me on Washington Street
+Where the snow's coming down and the pastries are sweet
+The whole city's skyline is glowing red and green
+Hoboken at Christmas, dressed up like a dream
+
+[Bridge]
+New York's got the big tree, sure, and all the fancy lights
+But we've got the better view of it on Christmas Eve at night
+
+[Final Chorus]
+So meet me on Washington Street
+Where the snow's coming down and the pastries are sweet
+The whole city's skyline is glowing red and green
+Hoboken at Christmas, the best you've ever seen
+
+[Outro]
+On Washington Street...
+(Spoken, warm) Save me a cannoli.`,
+      },
+      'langtry-feud': {
+        url: '/assets/audio/music/langtry-feud.m4a',
+        emoji: '🎯',
+        label: 'Survey Says: Christmas!',
+        subtitle: 'North Pole Holiday Feud Theme • 70s Funk Jam',
+        isCustom: true,
+        lyrics: `[Intro]
+(Host voice) Welcome to the North Pole Holiday Feud! Let's meet our families!
+
+[Verse 1]
+Two teams lined up in sweaters, both of 'em looking bad
+Hands are on the buzzer like it's the last cookie they had
+"Name a famous reindeer!" Uncle buzzes in so proud
+He yells out "STEVE!" and the whole room groans out loud
+
+[Pre-Chorus]
+Is it up there? Is it up there?
+(Big red X!) NOPE!
+
+[Chorus]
+Buzz in, buzz in, give it all you got!
+Survey says... (X!) Ooh, that's a no, that's not!
+Strike one, strike two, strike three, you're out
+Holiday Feud, that's what Christmas is about!
+
+[Verse 2]
+"Name something on a Christmas tree!" Cousin's got the answer down
+She shouts out "Franco!" (Well, he was up there for a sec, he's back down)
+Grandma steals the round with "TINSEL!" like a pro
+Now she's doing a victory dance in her sneakers by the mistletoe
+
+[Pre-Chorus]
+Is it up there? Is it up there?
+(Ding ding!) YES!
+
+[Chorus]
+Buzz in, buzz in, give it all you got!
+Survey says... (Ding!) Ooh, now that's the spot!
+Strike one, strike two, strike three, you're out
+Holiday Feud, that's what Christmas is about!
+
+[Bridge]
+Bragging rights (bragging rights!)
+All night long (all night long!)
+Winner gets the gingerbread, the loser sings this song!
+
+[Final Chorus]
+Buzz in, buzz in, give it all you got!
+Survey says... (X!) Ooh, that's a no, that's not!
+Strike one, strike two, strike three, you're out
+Holiday Feud, that's what Christmas is about!
+
+[Outro]
+(Host) And the winner is...
+(Crowd) EVERYBODY!
+(Host) ...except Uncle. "Steve" was not on the board.`,
+      },
+      'langtry-12days': {
+        url: '/assets/audio/music/langtry-12days.m4a',
+        emoji: '🎁',
+        label: 'The 12 Days of Langtry Christmas',
+        subtitle: 'Big Group Sing-Along Finale • SKIP TO TWELVE!',
+        isCustom: true,
+        lyrics: `[Intro]
+(Spoken) Ready? Deep breath. Here we go!
+
+[Verse 1-5 Highlights]
+On the first day: A Rooney in a red bandana!
+2nd: Two floppy ears
+3rd: Three cowboy hats
+4th: Four Hudson lights
+5th: FIVE! GINGER! COOKIES! (Franco!)
+
+[Bridge]
+(Spoken, panicked) Wait, wait, WAIT!
+Franco ate days six through eleven!
+(Everyone) SKIP TO TWELVE!
+
+[Final Chorus — EVERYBODY SING!]
+On the twelfth day of Christmas the Langtrys gave to me
+Twelve sneakers squeaking
+Eleven fiddles fiddling
+Ten snowballs flying
+Nine neighbors feuding
+Eight cups of cocoa
+Seven bakery boxes
+Six Broadway boot-scoots
+FIVE! GINGER! COOKIES! (Franco!)
+Four Hudson lights
+Three cowboy hats
+Two floppy ears
+And a Rooney in a red bandana!
+
+[Outro]
+(Spoken) Merry Christmas from Langtry and Friends!
+(Everyone) WOOF!`,
+      },
       'vintage-1964': {
         url: '/assets/audio/music/vintage-1964.mp3',
-        label: '1964 Vintage Holiday',
+        emoji: '🎹',
+        label: '1964 Vintage Holiday (Instrumental)',
+        subtitle: 'Cozy Background Score',
+        isCustom: false,
       },
       'nashville-christmas': {
         url: '/assets/audio/music/nashville-christmas.mp3',
-        label: 'North Pole Nashville',
+        emoji: '🎸',
+        label: 'North Pole Nashville (Instrumental)',
+        subtitle: 'Acoustic Holiday Picking',
+        isCustom: false,
       },
       'hoboken-cozy': {
         url: '/assets/audio/music/hoboken-cozy.mp3',
-        label: 'Hoboken Cozy Jazz',
+        emoji: '🎷',
+        label: 'Hoboken Cozy Jazz (Instrumental)',
+        subtitle: 'Mellow Fireside Jazz',
+        isCustom: false,
       },
       'feud-theme': {
+        url: '/assets/audio/music/langtry-feud.m4a',
+        emoji: '🎯',
+        label: 'Survey Says: Christmas!',
+        subtitle: 'Holiday Feud Theme',
+        isCustom: true,
+      },
+      'feud-instrumental': {
         url: '/assets/audio/music/feud-theme.mp3',
-        label: 'Holiday Feud Theme',
+        emoji: '🎺',
+        label: 'Holiday Feud (Instrumental)',
+        subtitle: 'Game Show Instrumental',
+        isCustom: false,
       },
       'feud-fast-money': {
         url: '/assets/audio/music/feud-fast-money.mp3',
+        emoji: '⏱️',
         label: 'Fast Money Countdown',
+        subtitle: 'Fast Money Timer Score',
+        isCustom: false,
       },
     };
 
@@ -233,11 +566,29 @@ class HolidayAudio {
   }
 
   trackKeyForDistrict(districtId) {
-    if (districtId === 'feud' || districtId === 'feud-theme') return 'feud-theme';
+    if (districtId === 'feud' || districtId === 'feud-theme') return 'langtry-feud';
     if (districtId === 'feud-fast-money') return 'feud-fast-money';
     if (districtId === 'nashville') return 'nashville-christmas';
     if (districtId === 'hoboken') return 'hoboken-cozy';
     return 'vintage-1964';
+  }
+
+  getCurrentTrack() {
+    const key = this.currentTrackKey || 'langtry-welcome';
+    const t = this.tracks[key] || this.tracks['langtry-welcome'];
+    return { key, ...t };
+  }
+
+  getJukeboxTracks() {
+    return this.jukeboxOrder
+      .filter((k) => this.tracks[k])
+      .map((k, idx) => ({ key: k, index: idx + 1, ...this.tracks[k] }));
+  }
+
+  getInstrumentalTracks() {
+    return ['vintage-1964', 'nashville-christmas', 'hoboken-cozy', 'feud-instrumental']
+      .filter((k) => this.tracks[k])
+      .map((k) => ({ key: k, ...this.tracks[k] }));
   }
 
   onMusicChange(listener) {
@@ -246,12 +597,20 @@ class HolidayAudio {
 
   notifyMusicState() {
     for (const fn of this.musicListeners) {
-      try { fn(this.musicPlaying, this.currentTrackKey); } catch (_) {}
+      try { fn(this.musicPlaying, this.currentTrackKey, this.getCurrentTrack()); } catch (_) {}
+    }
+  }
+
+  setVolume(vol) {
+    const v = Math.max(0.05, Math.min(1, Number(vol) || 0.48));
+    this.baseMusicVolume = v;
+    if (this.musicEl && this.musicPlaying && !this.ducked) {
+      this.musicEl.volume = v;
     }
   }
 
   targetMusicVolume() {
-    return this.ducked ? 0.06 : this.baseMusicVolume;
+    return this.ducked ? Math.min(0.06, this.baseMusicVolume * 0.2) : this.baseMusicVolume;
   }
 
   fadeToVolume(el, targetVol, ms = 650) {
@@ -274,35 +633,107 @@ class HolidayAudio {
     }
   }
 
-  setDistrictTrack(districtId) {
-    const nextKey = this.trackKeyForDistrict(districtId);
-    if (nextKey === this.currentTrackKey) return;
-    this.currentTrackKey = nextKey;
-    if (!this.musicPlaying || this.muted) {
-      this.notifyMusicState();
-      return;
+  playTrack(trackKey, { crossfadeMs = 650, rememberAsVillage = true } = {}) {
+    const resolvedKey = this.tracks[trackKey] ? trackKey : 'langtry-welcome';
+    const nextTrack = this.tracks[resolvedKey];
+    this.muted = false;
+    this.currentTrackKey = resolvedKey;
+    if (rememberAsVillage && resolvedKey !== 'feud-fast-money' && resolvedKey !== 'feud-theme') {
+      this.lastVillageTrackKey = resolvedKey;
+      this.inFeudTrack = false;
     }
+    this.musicPlaying = true;
 
     const oldEl = this.musicEl;
-    const nextTrack = this.tracks[nextKey] || this.tracks['vintage-1964'];
     const nextEl = new Audio(nextTrack.url);
-    nextEl.loop = true;
-    nextEl.volume = 0.01;
+    const inJukebox = this.jukeboxOrder.includes(resolvedKey);
+    nextEl.loop = !inJukebox;
+    nextEl.volume = 0.02;
     this.musicEl = nextEl;
+
+    if (inJukebox) {
+      nextEl.onended = () => {
+        if (this.musicEl !== nextEl || !this.musicPlaying) return;
+        this.nextTrack();
+      };
+    }
 
     nextEl
       .play()
       .then(() => {
-        this.fadeToVolume(nextEl, this.targetMusicVolume(), 850);
-        if (oldEl) {
-          this.fadeToVolume(oldEl, 0, 750);
+        this.fadeToVolume(nextEl, this.targetMusicVolume(), crossfadeMs);
+        if (oldEl && oldEl !== nextEl) {
+          this.fadeToVolume(oldEl, 0, Math.min(600, crossfadeMs));
           setTimeout(() => {
             try { oldEl.pause(); } catch (_) {}
-          }, 800);
+          }, Math.min(650, crossfadeMs + 50));
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (this.musicEl === nextEl) {
+          this.musicPlaying = false;
+          this.notifyMusicState();
+        }
+      });
     this.notifyMusicState();
+    return true;
+  }
+
+  nextTrack() {
+    const curIdx = this.jukeboxOrder.indexOf(this.currentTrackKey);
+    const nextIdx = curIdx >= 0 ? (curIdx + 1) % this.jukeboxOrder.length : 0;
+    return this.playTrack(this.jukeboxOrder[nextIdx], { crossfadeMs: 500 });
+  }
+
+  prevTrack() {
+    const curIdx = this.jukeboxOrder.indexOf(this.currentTrackKey);
+    const prevIdx =
+      curIdx >= 0
+        ? (curIdx - 1 + this.jukeboxOrder.length) % this.jukeboxOrder.length
+        : this.jukeboxOrder.length - 1;
+    return this.playTrack(this.jukeboxOrder[prevIdx], { crossfadeMs: 500 });
+  }
+
+  setDistrictTrack(districtId) {
+    // Holiday Feud explicitly switches to Survey Says: Christmas! or Fast Money countdown
+    if (districtId === 'feud' || districtId === 'feud-theme' || districtId === 'feud-fast-money') {
+      const feudKey = this.trackKeyForDistrict(districtId);
+      this.inFeudTrack = true;
+      if (feudKey === this.currentTrackKey && this.musicPlaying) return;
+      if (this.musicPlaying && !this.muted) {
+        this.playTrack(feudKey, { crossfadeMs: 750, rememberAsVillage: false });
+      } else {
+        this.currentTrackKey = feudKey;
+        this.notifyMusicState();
+      }
+      return;
+    }
+
+    // Returning from Holiday Feud restores the Langtry custom Jukebox song!
+    if (this.inFeudTrack) {
+      this.inFeudTrack = false;
+      const resumeKey = this.lastVillageTrackKey || 'langtry-welcome';
+      if (this.musicPlaying && !this.muted) {
+        this.playTrack(resumeKey, { crossfadeMs: 750 });
+      } else {
+        this.currentTrackKey = resumeKey;
+        this.notifyMusicState();
+      }
+      return;
+    }
+
+    // Never cut off a custom Langtry & Friends vocal song mid-verse when Auto-TV pans districts!
+    const active = this.tracks[this.currentTrackKey];
+    if (active && active.isCustom) return;
+
+    const nextKey = this.trackKeyForDistrict(districtId);
+    if (nextKey === this.currentTrackKey) return;
+    if (!this.musicPlaying || this.muted) {
+      this.currentTrackKey = nextKey;
+      this.notifyMusicState();
+      return;
+    }
+    this.playTrack(nextKey, { crossfadeMs: 850 });
   }
 
   startMusic(districtId = null) {
@@ -310,7 +741,10 @@ class HolidayAudio {
       if (districtId) this.setDistrictTrack(districtId);
       return true;
     }
-    return this.toggleMusic(districtId);
+    if (districtId === 'feud' || districtId === 'feud-theme' || districtId === 'feud-fast-money') {
+      return this.playTrack(this.trackKeyForDistrict(districtId), { crossfadeMs: 650 });
+    }
+    return this.playTrack(this.lastVillageTrackKey || 'langtry-welcome', { crossfadeMs: 650 });
   }
 
   toggleMusic(districtId = null) {
@@ -318,29 +752,17 @@ class HolidayAudio {
       this.stopMusic();
       return false;
     }
-    this.muted = false;
-    if (districtId) this.currentTrackKey = this.trackKeyForDistrict(districtId);
-    const track = this.tracks[this.currentTrackKey] || this.tracks['vintage-1964'];
-    this.musicPlaying = true;
-
-    const el = new Audio(track.url);
-    el.loop = true;
-    el.volume = 0.02;
-    this.musicEl = el;
-    el.play()
-      .then(() => this.fadeToVolume(el, this.targetMusicVolume(), 650))
-      .catch(() => {
-        this.musicPlaying = false;
-        this.notifyMusicState();
-      });
-    this.notifyMusicState();
-    return true;
+    if (districtId === 'feud' || districtId === 'feud-theme' || districtId === 'feud-fast-money') {
+      return this.playTrack(this.trackKeyForDistrict(districtId), { crossfadeMs: 650 });
+    }
+    return this.playTrack(this.lastVillageTrackKey || 'langtry-welcome', { crossfadeMs: 650 });
   }
 
   stopMusic() {
     this.musicPlaying = false;
     if (this.musicEl) {
       try {
+        this.musicEl.onended = null;
         this.musicEl.pause();
         this.musicEl.currentTime = 0;
       } catch (_) {}

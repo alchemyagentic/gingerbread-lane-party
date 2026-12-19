@@ -1930,17 +1930,162 @@
     document.getElementById('btn-ai-poster').addEventListener('click', triggerAiGroupPoster);
     document.getElementById('btn-postcard').addEventListener('click', capturePostcard);
 
+    const jukeboxBar = document.getElementById('jukebox-bar');
+    const jukeboxNowLabel = document.getElementById('jukebox-now-label');
+    const jukeboxLyricsPanel = document.getElementById('jukebox-lyrics-panel');
+    const jukeboxLyricsTitle = document.getElementById('jukebox-lyrics-title');
+    const jukeboxLyricsBody = document.getElementById('jukebox-lyrics-body');
+
+    function showLyricsForTrack(trackKey) {
+      const tracks = window.HolidayAudio.tracks || {};
+      const t = tracks[trackKey] || window.HolidayAudio.getCurrentTrack?.();
+      if (!t || !t.lyrics || !jukeboxLyricsPanel) return;
+      jukeboxLyricsTitle.textContent = `🎤 ${t.emoji || '🎶'} ${t.label}`;
+      jukeboxLyricsBody.textContent = t.lyrics;
+      jukeboxLyricsPanel.classList.remove('is-hidden');
+      jukeboxLyricsPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function renderJukeboxModal() {
+      const listEl = document.getElementById('jukebox-track-list');
+      const instEl = document.getElementById('jukebox-inst-row');
+      if (!listEl || !window.HolidayAudio.getJukeboxTracks) return;
+      const playing = window.HolidayAudio.musicPlaying;
+      const activeKey = window.HolidayAudio.currentTrackKey;
+
+      listEl.innerHTML = '';
+      for (const t of window.HolidayAudio.getJukeboxTracks()) {
+        const isCurrent = playing && activeKey === t.key;
+        const row = document.createElement('div');
+        row.className = `jukebox-track-row${isCurrent ? ' is-playing' : ''}`;
+        row.innerHTML = `
+          <div class="jukebox-track-info">
+            <div class="jukebox-track-title">${t.index}. ${t.emoji || '🎶'} ${escapeHtml(t.label)}</div>
+            <div class="jukebox-track-sub">${escapeHtml(t.subtitle || '')}</div>
+          </div>
+        `;
+        const acts = document.createElement('div');
+        acts.className = 'jukebox-track-actions';
+
+        const playBtn = document.createElement('button');
+        playBtn.type = 'button';
+        playBtn.className = `btn-festive ${isCurrent ? 'btn-pine' : 'btn-brass'}`;
+        playBtn.style.cssText = 'padding:5px 11px;font-size:12px';
+        playBtn.textContent = isCurrent ? '🔊 Playing' : '▶ Play';
+        playBtn.onclick = () => {
+          window.HolidayAudio.playTrack(t.key);
+          renderJukeboxModal();
+        };
+        acts.appendChild(playBtn);
+
+        if (t.lyrics) {
+          const lyrBtn = document.createElement('button');
+          lyrBtn.type = 'button';
+          lyrBtn.className = 'btn-festive btn-cream';
+          lyrBtn.style.cssText = 'padding:5px 10px;font-size:12px';
+          lyrBtn.textContent = '🎤 Lyrics';
+          lyrBtn.onclick = () => {
+            if (!playing || activeKey !== t.key) window.HolidayAudio.playTrack(t.key);
+            showLyricsForTrack(t.key);
+            renderJukeboxModal();
+          };
+          acts.appendChild(lyrBtn);
+        }
+        row.appendChild(acts);
+        listEl.appendChild(row);
+      }
+
+      if (instEl && window.HolidayAudio.getInstrumentalTracks) {
+        instEl.innerHTML = '';
+        for (const t of window.HolidayAudio.getInstrumentalTracks()) {
+          const isCurrent = playing && activeKey === t.key;
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `btn-festive ${isCurrent ? 'btn-pine' : 'btn-cream'}`;
+          b.style.cssText = 'padding:5px 10px;font-size:11.5px';
+          b.textContent = `${t.emoji || '🎹'} ${t.label.replace(' (Instrumental)', '')}`;
+          b.onclick = () => {
+            window.HolidayAudio.playTrack(t.key);
+            if (jukeboxLyricsPanel) jukeboxLyricsPanel.classList.add('is-hidden');
+            renderJukeboxModal();
+          };
+          instEl.appendChild(b);
+        }
+      }
+    }
+
+    function syncJukeboxUi(playing, _trackKey, trackObj) {
+      const t = trackObj || window.HolidayAudio.getCurrentTrack?.();
+      btnMusic.classList.toggle('is-active', playing);
+      btnMusic.textContent = playing ? '🎶 Jukebox' : '🎵 Music';
+      if (jukeboxBar) {
+        const feudOn = window.HolidayFeudStage && window.HolidayFeudStage.isActive();
+        jukeboxBar.classList.toggle('is-hidden', !playing || isEmbed || feudOn);
+      }
+      if (jukeboxNowLabel && t) {
+        jukeboxNowLabel.textContent = `🎶 ${t.emoji || ''} ${t.label}`;
+      }
+      const lyrMini = document.getElementById('btn-jb-lyrics');
+      if (lyrMini) lyrMini.style.display = t?.lyrics ? '' : 'none';
+      const modal = document.getElementById('modal-jukebox');
+      if (modal && !modal.classList.contains('is-hidden')) {
+        renderJukeboxModal();
+      }
+    }
+
     if (typeof window.HolidayAudio.onMusicChange === 'function') {
-      window.HolidayAudio.onMusicChange((playing) => {
-        btnMusic.classList.toggle('is-active', playing);
-        btnMusic.textContent = playing ? '🔊 Music On' : '🎵 Music';
+      window.HolidayAudio.onMusicChange((playing, trackKey, trackObj) => {
+        syncJukeboxUi(playing, trackKey, trackObj);
       });
     }
+
     btnMusic.addEventListener('click', () => {
-      const playing = window.HolidayAudio.toggleMusic(isInterior ? 'interior' : districts[activeDistrict]?.id);
-      btnMusic.classList.toggle('is-active', playing);
-      btnMusic.textContent = playing ? '🔊 Music On' : '🎵 Music';
+      if (!window.HolidayAudio.musicPlaying) {
+        window.HolidayAudio.startMusic();
+        showBanner(`🎶 Now Playing: ${window.HolidayAudio.getCurrentTrack().label}`, 3400);
+      } else {
+        renderJukeboxModal();
+        openModal('modal-jukebox');
+      }
     });
+
+    document.getElementById('btn-jb-prev')?.addEventListener('click', () => {
+      window.HolidayAudio.prevTrack();
+      showBanner(`⏮ ${window.HolidayAudio.getCurrentTrack().label}`, 2400);
+    });
+    document.getElementById('btn-jb-next')?.addEventListener('click', () => {
+      window.HolidayAudio.nextTrack();
+      showBanner(`⏭ ${window.HolidayAudio.getCurrentTrack().label}`, 2400);
+    });
+    document.getElementById('btn-jb-open')?.addEventListener('click', () => {
+      renderJukeboxModal();
+      openModal('modal-jukebox');
+    });
+    document.getElementById('btn-jb-lyrics')?.addEventListener('click', () => {
+      renderJukeboxModal();
+      openModal('modal-jukebox');
+      showLyricsForTrack(window.HolidayAudio.currentTrackKey);
+    });
+    document.getElementById('btn-jb-stop')?.addEventListener('click', () => {
+      window.HolidayAudio.stopMusic();
+    });
+    document.getElementById('btn-jb-modal-stop')?.addEventListener('click', () => {
+      window.HolidayAudio.stopMusic();
+      renderJukeboxModal();
+    });
+    document.getElementById('btn-jb-modal-next')?.addEventListener('click', () => {
+      window.HolidayAudio.nextTrack();
+      renderJukeboxModal();
+    });
+    document.getElementById('btn-jb-close-lyrics')?.addEventListener('click', () => {
+      if (jukeboxLyricsPanel) jukeboxLyricsPanel.classList.add('is-hidden');
+    });
+    const volSlider = document.getElementById('jukebox-volume');
+    if (volSlider) {
+      volSlider.addEventListener('input', () => {
+        window.HolidayAudio.setVolume(Number(volSlider.value) / 100);
+      });
+    }
 
     document.getElementById('btn-host').addEventListener('click', () => {
       renderHostGuestList();

@@ -10,7 +10,7 @@
     />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>" />
     <link rel="stylesheet" href="/css/theme.css?v=6" />
-    <link rel="stylesheet" href="/css/stage.css?v=9" />
+    <link rel="stylesheet" href="/css/stage.css?v=10" />
     <link rel="stylesheet" href="/css/feud.css?v=5" />
     <script type="module" src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"></script>
   </head>
@@ -113,6 +113,16 @@
           <span class="santa-pip-tag">👀 LIVE</span>
         </div>
       </aside>
+
+      <!-- Floating Langtry & Friends Now Playing Bar -->
+      <div id="jukebox-bar" class="jukebox-bar is-hidden" aria-label="Now playing">
+        <span id="jukebox-now-label" class="jukebox-now-label">🎶 Welcome to North Pole Nashville</span>
+        <button id="btn-jb-prev" class="jukebox-mini-btn" type="button" title="Previous song">⏮</button>
+        <button id="btn-jb-next" class="jukebox-mini-btn" type="button" title="Next song">⏭</button>
+        <button id="btn-jb-lyrics" class="jukebox-mini-btn" type="button" title="Sing-Along Lyrics">🎤 Lyrics</button>
+        <button id="btn-jb-open" class="jukebox-mini-btn" type="button" title="Open Song Jukebox">📋 Songs</button>
+        <button id="btn-jb-stop" class="jukebox-mini-btn" type="button" title="Stop Music">🔇</button>
+      </div>
 
       <!-- Bottom Single-Row Vintage Brass Dock -->
       <nav class="stage-dock" aria-label="Party magic controls">
@@ -338,10 +348,47 @@
       </div>
     </div>
 
-    <script src="/js/audio.js?v=9"></script>
+    <!-- Langtry & Friends Custom Suno Holiday Jukebox + Sing-Along Lyrics -->
+    <div id="modal-jukebox" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-label="Langtry & Friends Holiday Jukebox">
+      <div class="storybook-modal jukebox-modal">
+        <button class="modal-close" data-close="modal-jukebox" type="button" aria-label="Close">×</button>
+        <h2 style="margin-bottom: 4px">🎶 Langtry &amp; Friends Holiday Jukebox</h2>
+        <p style="margin: 0 0 10px; font-size: 13px; color: var(--ink-soft)">
+          6 original custom Christmas songs — plays automatically in party order and ducks whenever Santa talks!
+        </p>
+
+        <div class="jukebox-controls-bar">
+          <div style="display: flex; align-items: center; gap: 8px; flex: 1; min-width: 170px">
+            <label for="jukebox-volume" style="font-size: 12.5px; font-weight: 800; color: var(--ink-brown)">🔊 Volume</label>
+            <input id="jukebox-volume" type="range" min="10" max="100" value="48" style="flex: 1; accent-color: var(--holly-red)" />
+          </div>
+          <div style="display: flex; gap: 6px">
+            <button id="btn-jb-modal-next" class="btn-festive btn-cream" style="padding: 5px 11px; font-size: 12px" type="button">⏭ Next Song</button>
+            <button id="btn-jb-modal-stop" class="btn-festive" style="padding: 5px 11px; font-size: 12px" type="button">⏹ Stop</button>
+          </div>
+        </div>
+
+        <div id="jukebox-track-list" class="jukebox-track-list"></div>
+
+        <div id="jukebox-lyrics-panel" class="jukebox-lyrics-panel is-hidden">
+          <div class="jukebox-lyrics-head">
+            <div id="jukebox-lyrics-title" class="jukebox-lyrics-title">🎤 Sing-Along Lyrics</div>
+            <button id="btn-jb-close-lyrics" class="jukebox-mini-btn" type="button">Hide Lyrics</button>
+          </div>
+          <pre id="jukebox-lyrics-body" class="jukebox-lyrics-body"></pre>
+        </div>
+
+        <div style="margin-top: 12px; padding-top: 10px; border-top: 1.5px solid rgba(140, 74, 36, 0.2)">
+          <div style="font-size: 12px; font-weight: 800; color: var(--ink-soft)">🎹 Chill Instrumental Scores (Vocal-Free Background)</div>
+          <div id="jukebox-inst-row" class="jukebox-inst-row"></div>
+        </div>
+      </div>
+    </div>
+
+    <script src="/js/audio.js?v=10"></script>
     <script src="/js/puppet.js?v=5"></script>
     <script src="/js/feud-stage.js?v=6"></script>
     <script src="/js/santa-voice.js?v=2"></script>
-    <script src="/js/stage.js?v=15"></script>
+    <script src="/js/stage.js?v=16"></script>
   </body>
 </html>
