@@ -1585,6 +1585,14 @@
         initialFeud: data.feud,
         getActiveChar: () => allCharacters.find((c) => c.id === activeCharId) || null,
         getAllChars: () => allCharacters,
+        openStudioTab: () => switchTab('studio'),
+        selectChar: (id) => {
+          if (!allCharacters.some((c) => c.id === id)) return;
+          saveKidId(id);
+          activeCharId = id;
+          renderKidSwitcher();
+          if (window.HolidayFeudPhone) window.HolidayFeudPhone.render();
+        },
       });
     }
 

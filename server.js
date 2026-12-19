@@ -941,6 +941,7 @@ app.get('/api/village/export', (req, res) => {
     posters: (village.posters || []).map((p) => ({ ...p, url: abs(p.url) })),
     customDistricts: (village.customDistricts || []).map((d) => ({ ...d, image: abs(d.image) })),
     feudWinners: village.feudWinners || [],
+    feudStats: village.feudStats || null,
   };
 
   if (req.query.download === '1') {
@@ -1298,6 +1299,8 @@ app.delete('/api/characters/:id', (req, res) => {
   const slug = resolveSlug(req);
   const removed = store.removeCharacter(slug, req.params.id);
   if (!removed) return res.status(404).json({ error: 'Character not found' });
+  feud.leaveTeam(slug, req.params.id);
+  broadcastFeud(slug);
   broadcastToVillage(slug, { type: 'character:removed', id: req.params.id });
   res.json({ ok: true });
 });
@@ -1363,9 +1366,20 @@ function broadcastFeud(slug) {
   return pub;
 }
 
+function findVillageCharacter(slug, charId) {
+  if (!charId) return null;
+  const village = store.getVillage(slug);
+  return village.characters.find((c) => c.id === charId) || null;
+}
+
 app.get('/api/feud', (req, res) => {
   const slug = resolveSlug(req);
   res.json({ feud: feud.getPublicState(slug) });
+});
+
+app.get('/api/feud/stats', (req, res) => {
+  const slug = resolveSlug(req);
+  res.json({ leaderboard: store.getFeudLeaderboard(slug) });
 });
 
 app.get('/api/feud/host-sheet', (req, res) => {
@@ -1402,16 +1416,48 @@ app.post('/api/feud/config', (req, res) => {
 app.post('/api/feud/join-team', (req, res) => {
   const slug = resolveSlug(req);
   try {
-    const village = store.getVillage(slug);
-    const charId = req.body?.charId || null;
-    const ch = charId ? village.characters.find((c) => c.id === charId) : null;
+    const ch = findVillageCharacter(slug, req.body?.charId);
+    if (!ch) {
+      return res.status(403).json({
+        error: 'Sculpt your holiday character in the Studio first to join a team & play Holiday Feud!',
+      });
+    }
     feud.joinTeam(slug, {
       teamId: req.body?.teamId,
-      playerId: req.body?.playerId || ch?.id,
-      name: req.body?.name || ch?.name || 'Holiday Guest',
-      charId: ch?.id || null,
-      heroUrl: ch ? (ch.frames && ch.frames.idle) || ch.heroUrl : req.body?.heroUrl || null,
-      subjectType: ch?.subjectType || 'person',
+      playerId: ch.id,
+      name: ch.name,
+      charId: ch.id,
+      heroUrl: (ch.frames && ch.frames.idle) || ch.heroUrl || null,
+      subjectType: ch.subjectType || 'person',
+    });
+    res.json({ feud: broadcastFeud(slug) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.post('/api/feud/rename-team', (req, res) => {
+  const slug = resolveSlug(req);
+  try {
+    const isHostOverride = Boolean(req.body?.isHostOverride);
+    const teamId = req.body?.teamId;
+    const ch = findVillageCharacter(slug, req.body?.charId);
+
+    if (!isHostOverride) {
+      if (!ch) {
+        return res.status(403).json({ error: 'Sculpt your character & join a team first to name it!' });
+      }
+      const g = feud.getGame(slug);
+      const team = g.teams.find((t) => t.id === teamId);
+      if (!team || !team.members.some((m) => m.charId === ch.id)) {
+        return res.status(403).json({ error: 'Join that team first to rename it!' });
+      }
+    }
+
+    feud.renameTeam(slug, {
+      teamId,
+      name: req.body?.name,
+      byPlayerName: ch ? ch.name : null,
     });
     res.json({ feud: broadcastFeud(slug) });
   } catch (err) {
@@ -1421,7 +1467,7 @@ app.post('/api/feud/join-team', (req, res) => {
 
 app.post('/api/feud/leave-team', (req, res) => {
   const slug = resolveSlug(req);
-  feud.leaveTeam(slug, req.body?.playerId || req.body?.charId);
+  feud.leaveTeam(slug, req.body?.charId || req.body?.playerId);
   res.json({ feud: broadcastFeud(slug) });
 });
 
@@ -1442,20 +1488,6 @@ app.post('/api/feud/start', (req, res) => {
   }
 });
 
-function recordVictoryWinner(slug, g) {
-  const winner = g.teams[0].score >= g.teams[1].score ? g.teams[0] : g.teams[1];
-  const fmScore = g.fastMoney
-    ? g.fastMoney.p1Entries.reduce((s, e) => s + e.points, 0) + g.fastMoney.p2Entries.reduce((s, e) => s + e.points, 0)
-    : null;
-  store.recordFeudWinner(slug, {
-    teamName: winner.name,
-    score: winner.score,
-    fastMoneyScore: fmScore,
-    wonGrandPrize: Boolean(g.fastMoney?.wonGrandPrize),
-    members: winner.members.map((m) => m.name),
-  });
-}
-
 app.post('/api/feud/next-round', (req, res) => {
   const slug = resolveSlug(req);
   try {
@@ -1464,8 +1496,7 @@ app.post('/api/feud/next-round', (req, res) => {
       if (g.fastMoneyEnabled && !g.fastMoney) {
         feud.startFastMoney(slug);
       } else {
-        const finished = feud.finishGameToVictory(slug);
-        recordVictoryWinner(slug, finished);
+        feud.finishGameToVictory(slug);
       }
     } else {
       feud.startNextRound(slug);
@@ -1498,10 +1529,28 @@ app.post('/api/feud/custom-question', async (req, res) => {
 app.post('/api/feud/buzz', (req, res) => {
   const slug = resolveSlug(req);
   try {
+    const isHostOverride = Boolean(req.body?.isHostOverride);
+    const ch = findVillageCharacter(slug, req.body?.charId);
+    if (!isHostOverride) {
+      if (!ch) {
+        return res.status(403).json({ error: 'Sculpt your character in the Studio first to buzz in!' });
+      }
+      const g = feud.getGame(slug);
+      const memberTeam = g.teams.find((t) => t.members.some((m) => m.charId === ch.id));
+      if (!memberTeam) {
+        return res.status(403).json({ error: 'Pick a team first before slamming the buzzer!' });
+      }
+      const result = feud.buzzIn(slug, {
+        teamId: memberTeam.id,
+        playerName: ch.name,
+        charId: ch.id,
+      });
+      return res.json({ accepted: result.accepted, feud: broadcastFeud(slug) });
+    }
     const result = feud.buzzIn(slug, {
       teamId: req.body?.teamId,
       playerName: req.body?.playerName,
-      charId: req.body?.charId || null,
+      charId: ch?.id || null,
     });
     res.json({ accepted: result.accepted, feud: broadcastFeud(slug) });
   } catch (err) {
@@ -1517,6 +1566,13 @@ app.post('/api/feud/reset-buzzer', (req, res) => {
 
 app.post('/api/feud/play-or-pass', (req, res) => {
   const slug = resolveSlug(req);
+  const isHostOverride = Boolean(req.body?.isHostOverride);
+  if (!isHostOverride) {
+    const ch = findVillageCharacter(slug, req.body?.charId);
+    if (!ch) {
+      return res.status(403).json({ error: 'Only sculpted village characters can call Play or Pass!' });
+    }
+  }
   feud.choosePlayOrPass(slug, req.body?.decision === 'pass' ? 'pass' : 'play', req.body?.teamId || null);
   res.json({ feud: broadcastFeud(slug) });
 });
@@ -1524,10 +1580,28 @@ app.post('/api/feud/play-or-pass', (req, res) => {
 app.post('/api/feud/guess', async (req, res) => {
   const slug = resolveSlug(req);
   try {
+    const isHostOverride = Boolean(req.body?.isHostOverride);
+    const ch = findVillageCharacter(slug, req.body?.charId);
+    let teamId = req.body?.teamId || null;
+    let playerName = req.body?.playerName || 'Stage';
+
+    if (!isHostOverride) {
+      if (!ch) {
+        return res.status(403).json({ error: 'Sculpt your character in the Studio first to submit answers!' });
+      }
+      const g = feud.getGame(slug);
+      const memberTeam = g.teams.find((t) => t.members.some((m) => m.charId === ch.id));
+      if (!memberTeam) {
+        return res.status(403).json({ error: 'Join a team first to submit answers!' });
+      }
+      teamId = memberTeam.id;
+      playerName = ch.name;
+    }
+
     const result = await feud.submitGuess(slug, {
-      teamId: req.body?.teamId || null,
-      playerName: req.body?.playerName || 'Player',
-      charId: req.body?.charId || null,
+      teamId,
+      playerName,
+      charId: ch?.id || null,
       text: req.body?.text,
     });
     res.json({ mode: result.mode, outcome: result.outcome, feud: broadcastFeud(slug) });
@@ -1541,6 +1615,7 @@ app.post('/api/feud/reveal', (req, res) => {
   try {
     const result = feud.revealAnswer(slug, req.body?.answerIndex, {
       actorName: req.body?.actorName || null,
+      actorCharId: req.body?.charId || null,
       teamId: req.body?.teamId || null,
     });
     res.json({ revealed: result.revealed, feud: broadcastFeud(slug) });
@@ -1553,6 +1628,7 @@ app.post('/api/feud/strike', (req, res) => {
   const slug = resolveSlug(req);
   feud.recordStrike(slug, {
     actorName: req.body?.actorName || null,
+    actorCharId: req.body?.charId || null,
     guessText: req.body?.guessText || null,
   });
   res.json({ feud: broadcastFeud(slug) });
@@ -1604,6 +1680,13 @@ app.post('/api/feud/fast-money/begin-turn', (req, res) => {
 app.post('/api/feud/fast-money/answer', async (req, res) => {
   const slug = resolveSlug(req);
   try {
+    const isHostOverride = Boolean(req.body?.isHostOverride);
+    if (!isHostOverride) {
+      const ch = findVillageCharacter(slug, req.body?.charId);
+      if (!ch) {
+        return res.status(403).json({ error: 'Sculpt your character in the Studio first to play Fast Money!' });
+      }
+    }
     const result = await feud.submitFastMoneyAnswer(slug, {
       questionIndex: req.body?.questionIndex,
       text: req.body?.text,
@@ -1633,17 +1716,21 @@ app.post('/api/feud/fast-money/reveal', (req, res) => {
 
 app.post('/api/feud/finish', (req, res) => {
   const slug = resolveSlug(req);
-  const g = feud.finishGameToVictory(slug);
-  recordVictoryWinner(slug, g);
+  feud.finishGameToVictory(slug);
   res.json({ feud: broadcastFeud(slug) });
 });
 
 app.post('/api/feud/react', (req, res) => {
   const slug = resolveSlug(req);
+  const isHostOverride = Boolean(req.body?.isHostOverride);
+  const ch = findVillageCharacter(slug, req.body?.charId);
+  if (!isHostOverride && !ch) {
+    return res.status(403).json({ error: 'Sculpt your character first to pop reaction bubbles!' });
+  }
   const text = String(req.body?.text || '👏 Good Answer!').trim().slice(0, 40);
   const teamId = req.body?.teamId || null;
-  const charId = req.body?.charId || null;
-  const playerName = String(req.body?.playerName || 'Crowd').trim().slice(0, 24);
+  const charId = ch?.id || null;
+  const playerName = ch ? ch.name : String(req.body?.playerName || 'Crowd').trim().slice(0, 24);
   broadcastToVillage(slug, {
     type: 'feud:reaction',
     teamId,

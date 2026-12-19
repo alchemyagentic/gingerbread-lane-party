@@ -227,6 +227,9 @@ window.HolidayFeudStage = (function () {
       speakHost(`${evt.playerName || evt.teamName || 'Team'} buzzed in! What's your answer?`);
     } else if (k === 'buzzer-reset') {
       showCaption('🔔 Buzzers reset! Ready… SET… BUZZ!', { ms: 2600 });
+    } else if (k === 'team-renamed') {
+      if (audio) audio.playGiggleChime();
+      showCaption(evt.message || '✏️ Team renamed!', { ms: 3400 });
     } else if (k === 'faceoff-top') {
       if (audio) audio.playFeudDing(true);
       if (evt.teamId) cheerTeam(evt.teamId);
@@ -357,13 +360,14 @@ window.HolidayFeudStage = (function () {
       placeholder.className = 'feud-cast-member';
       placeholder.innerHTML = `
         <div class="feud-cast-avatar-fallback">${esc(team.emoji)}</div>
-        <div class="feud-cast-tag">Join on Phone!</div>
+        <div class="feud-cast-tag">Sculpt to Join!</div>
       `;
       container.appendChild(placeholder);
       return;
     }
 
-    members.slice(0, 5).forEach((m) => {
+    const maxTeam = state?.maxTeamSize || 5;
+    members.slice(0, maxTeam).forEach((m) => {
       const liveChar = m.charId ? villageChars.find((c) => c.id === m.charId) : null;
       const imgUrl = (liveChar?.frames && liveChar.frames.idle) || liveChar?.heroUrl || m.heroUrl;
       const isBuzzed =
@@ -386,6 +390,7 @@ window.HolidayFeudStage = (function () {
 
   function renderTopBar() {
     const [t1, t2] = state.teams;
+    const maxTeam = state.maxTeamSize || 5;
     const activeTeamId =
       state.phase === 'playing'
         ? state.controllingTeamId
@@ -401,8 +406,8 @@ window.HolidayFeudStage = (function () {
     els.t2Card.classList.toggle('is-turn', activeTeamId === t2.id);
     els.t1Name.textContent = `${t1.emoji} ${t1.name}`;
     els.t2Name.textContent = `${t2.name} ${t2.emoji}`;
-    els.t1Sub.textContent = `${t1.members.length} ${t1.members.length === 1 ? 'player' : 'players'}`;
-    els.t2Sub.textContent = `${t2.members.length} ${t2.members.length === 1 ? 'player' : 'players'}`;
+    els.t1Sub.textContent = `${t1.members.length}/${maxTeam} players`;
+    els.t2Sub.textContent = `${t2.members.length}/${maxTeam} players`;
     els.t1Score.textContent = String(t1.score);
     els.t2Score.textContent = String(t2.score);
 
@@ -435,6 +440,9 @@ window.HolidayFeudStage = (function () {
     const [t1, t2] = state.teams;
     const cats = state.availableCategories || [];
     const selectedCats = new Set(state.categories || ['all']);
+    const lb = state.leaderboard || null;
+    const topPlayers = (lb?.players || []).slice(0, 3);
+    const medals = ['🥇', '🥈', '🥉'];
 
     // Preserve focused team-name input value/caret across background WebSocket syncs
     const activeEl = document.activeElement;
@@ -451,12 +459,12 @@ window.HolidayFeudStage = (function () {
     els.boardFrame.innerHTML = `
       <div class="feud-lobby-title">
         <h2>★ North Pole Nashville Holiday Feud ★</h2>
-        <p>Christmas Chaos • Pop Culture • Nashville • Sports • Hot Takes (Teens &amp; Adults!)</p>
+        <p>Christmas Chaos • Pop Culture • Nashville • Sports • Hot Takes (Up to ${state.maxTeamSize || 5} Characters per Team!)</p>
       </div>
 
       <div class="feud-lobby-teams-edit">
-        <input id="feud-edit-t1" class="feud-team-input" value="${esc(savedInput?.id === 'feud-edit-t1' ? savedInput.value : t1.name)}" maxlength="22" aria-label="Team 1 Name" />
-        <input id="feud-edit-t2" class="feud-team-input" value="${esc(savedInput?.id === 'feud-edit-t2' ? savedInput.value : t2.name)}" maxlength="22" aria-label="Team 2 Name" />
+        <input id="feud-edit-t1" class="feud-team-input" value="${esc(savedInput?.id === 'feud-edit-t1' ? savedInput.value : t1.name)}" maxlength="22" placeholder="Team 1 Name" aria-label="Team 1 Name" />
+        <input id="feud-edit-t2" class="feud-team-input" value="${esc(savedInput?.id === 'feud-edit-t2' ? savedInput.value : t2.name)}" maxlength="22" placeholder="Team 2 Name" aria-label="Team 2 Name" />
       </div>
 
       <div class="feud-cat-grid" id="feud-lobby-cats">
@@ -490,6 +498,16 @@ window.HolidayFeudStage = (function () {
           🎬 Start Holiday Feud!
         </button>
       </div>
+
+      ${
+        lb && (lb.gamesPlayed > 0 || topPlayers.length > 0)
+          ? `<div class="feud-lobby-stats">
+              ${lb.gamesPlayed > 0 ? `<span>🏆 <strong>${lb.gamesPlayed}</strong> ${lb.gamesPlayed === 1 ? 'Match' : 'Matches'}</span>` : ''}
+              ${lb.highTeamScore ? `<span>🔥 Record: <strong>${esc(lb.highTeamScore.teamName)} (${lb.highTeamScore.score})</strong></span>` : ''}
+              ${topPlayers.map((p, idx) => `<span>${medals[idx] || '⭐'} <strong>${esc(p.name)}</strong> ${p.pointsContributed || 0} pts</span>`).join('')}
+            </div>`
+          : ''
+      }
     `;
 
     if (savedInput) {
@@ -711,19 +729,67 @@ window.HolidayFeudStage = (function () {
     const [t1, t2] = state.teams;
     const winner = t1.score >= t2.score ? t1 : t2;
     const fm = state.fastMoney;
+    const mvp = state.matchMvp || null;
+    const topPlayers = (state.leaderboard?.players || []).slice(0, 3);
+    const medals = ['🥇', '🥈', '🥉'];
+    const villageChars = ctx.getCharacters() || [];
+    const liveMvp = mvp?.charId ? villageChars.find((c) => c.id === mvp.charId) : null;
+    const mvpImg = (liveMvp?.frames && liveMvp.frames.idle) || liveMvp?.heroUrl || mvp?.heroUrl;
+
+    const mvpStatsBits = [];
+    if (mvp) {
+      if (mvp.pointsContributed) mvpStatsBits.push(`${mvp.pointsContributed} pts`);
+      if (mvp.answersHit) mvpStatsBits.push(`${mvp.answersHit} ${mvp.answersHit === 1 ? 'hit' : 'hits'}`);
+      if (mvp.steals) mvpStatsBits.push(`${mvp.steals} ${mvp.steals === 1 ? 'steal' : 'steals'}`);
+      if (mvp.buzzesWon) mvpStatsBits.push(`${mvp.buzzesWon} ${mvp.buzzesWon === 1 ? 'buzz' : 'buzzes'}`);
+    }
 
     els.boardFrame.innerHTML = `
       <div class="feud-victory-box">
         <div class="feud-trophy">🏆</div>
         <h2>${winner.emoji} ${esc(winner.name)} Wins!</h2>
-        <p style="margin:0 0 12px;font-size:16px;color:rgba(255,247,232,0.92)">
-          Final Score: <strong>${t1.name} ${t1.score}</strong> — <strong>${t2.name} ${t2.score}</strong>
+        <p style="margin:0 0 10px;font-size:16px;color:rgba(255,247,232,0.92)">
+          Final Score: <strong>${esc(t1.name)} ${t1.score}</strong> — <strong>${esc(t2.name)} ${t2.score}</strong>
         </p>
         ${
           fm
-            ? `<div class="feud-cat-badge" style="font-size:13px;padding:5px 14px;margin-bottom:14px">
+            ? `<div class="feud-cat-badge" style="font-size:13px;padding:5px 14px;margin-bottom:10px">
                  ⚡ Fast Money: ${fm.totalScore} pts ${fm.wonGrandPrize ? '— GRAND HOLIDAY TROPHY! 🎉' : ''}
                </div>`
+            : ''
+        }
+        ${
+          mvp || topPlayers.length
+            ? `<div class="feud-vic-stats-grid">
+                ${
+                  mvp
+                    ? `<div class="feud-mvp-card">
+                        ${mvpImg ? `<img class="feud-mvp-avatar" src="${esc(mvpImg)}" alt="${esc(mvp.name)}" />` : ''}
+                        <div>
+                          <div class="feud-mvp-badge">🌟 Game MVP</div>
+                          <div class="feud-mvp-name">${esc(mvp.name)}</div>
+                          <div class="feud-mvp-meta">${esc(mvpStatsBits.join(' • ') || 'Clutch Performer!')}</div>
+                        </div>
+                      </div>`
+                    : ''
+                }
+                ${
+                  topPlayers.length
+                    ? `<div class="feud-vic-leaders">
+                        <div class="feud-vic-leaders-title">📊 Party Leaderboard</div>
+                        ${topPlayers
+                          .map(
+                            (p, idx) => `
+                          <div class="feud-vic-leader-row">
+                            <span>${medals[idx] || '⭐'} ${esc(p.name)} (${p.gamesWon || 0}W)</span>
+                            <span>${p.pointsContributed || 0} pts</span>
+                          </div>`
+                          )
+                          .join('')}
+                      </div>`
+                    : ''
+                }
+              </div>`
             : ''
         }
         <div class="feud-action-row">
@@ -742,8 +808,9 @@ window.HolidayFeudStage = (function () {
     els.podiumBanner.innerHTML = '';
 
     if (p === 'lobby') {
+      const maxTeam = state.maxTeamSize || 5;
       els.podiumBanner.innerHTML = `
-        <div class="feud-callout-pill is-gold">📱 Guests: Open the 🎯 Feud tab on your phone to join a team &amp; grab your buzzer!</div>
+        <div class="feud-callout-pill is-gold">📱 Sculpt your character in Studio, then open 🎯 Feud to join a team (max ${maxTeam}/side) &amp; name it!</div>
       `;
       return;
     }
@@ -758,8 +825,10 @@ window.HolidayFeudStage = (function () {
             <button class="btn-festive btn-pine" style="padding:7px 14px;font-size:13px" id="podium-buzz-t2">🔔 ${esc(state.teams[1].name)} Buzzed</button>
           </div>
         `;
-        document.getElementById('podium-buzz-t1').onclick = () => api('buzz', { teamId: 'team-1', playerName: state.teams[0].name }).catch(() => {});
-        document.getElementById('podium-buzz-t2').onclick = () => api('buzz', { teamId: 'team-2', playerName: state.teams[1].name }).catch(() => {});
+        document.getElementById('podium-buzz-t1').onclick = () =>
+          api('buzz', { teamId: 'team-1', playerName: state.teams[0].name, isHostOverride: true }).catch(() => {});
+        document.getElementById('podium-buzz-t2').onclick = () =>
+          api('buzz', { teamId: 'team-2', playerName: state.teams[1].name, isHostOverride: true }).catch(() => {});
       } else {
         const who = fo.buzzedPlayer?.name || teamName(fo.buzzedTeamId);
         const pending = state.pendingGuess ? ` • Guessed: “${esc(state.pendingGuess.text)}”` : '';
@@ -779,8 +848,8 @@ window.HolidayFeudStage = (function () {
           <button id="feud-btn-pass" type="button" class="btn-festive btn-brass">🎁 PASS</button>
         </div>
       `;
-      document.getElementById('feud-btn-play').onclick = () => api('play-or-pass', { decision: 'play' }).catch(() => {});
-      document.getElementById('feud-btn-pass').onclick = () => api('play-or-pass', { decision: 'pass' }).catch(() => {});
+      document.getElementById('feud-btn-play').onclick = () => api('play-or-pass', { decision: 'play', isHostOverride: true }).catch(() => {});
+      document.getElementById('feud-btn-pass').onclick = () => api('play-or-pass', { decision: 'pass', isHostOverride: true }).catch(() => {});
       return;
     }
 
@@ -860,7 +929,7 @@ window.HolidayFeudStage = (function () {
           if (!val) return;
           inp.value = '';
           try {
-            await api('fast-money/answer', { text: val });
+            await api('fast-money/answer', { text: val, isHostOverride: true });
           } catch (err) {
             showCaption(`⚠️ ${err.message}`, { isAlert: true, ms: 3200 });
           }
@@ -1057,7 +1126,7 @@ window.HolidayFeudStage = (function () {
       if (!text) return;
       els.dockGuessInput.value = '';
       try {
-        await api('guess', { text, playerName: 'Stage' });
+        await api('guess', { text, playerName: 'Stage', isHostOverride: true });
       } catch (err) {
         if (window.HolidayAudio) window.HolidayAudio.playFeudDuplicate();
         showCaption(`⚠️ ${err.message}`, { isAlert: true, ms: 3400 });

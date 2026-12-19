@@ -1223,3 +1223,141 @@ body.join-page {
   gap: 7px;
 }
 
+.fp-team-btn:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+  background: #efe6d5;
+  border-style: dashed;
+}
+
+.fp-char-gate {
+  text-align: center;
+  padding: 18px 14px;
+  border-radius: 18px;
+  background: linear-gradient(155deg, #fff9ea 0%, #f5e6c8 100%);
+  border: 2.5px solid var(--brass-gold);
+  margin-bottom: 12px;
+}
+
+.fp-char-gate h3 {
+  margin: 4px 0 6px;
+  font-family: var(--font-display);
+  font-size: 19px;
+  color: var(--holly-red-dark);
+}
+
+.fp-claim-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.fp-claim-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px 5px 5px;
+  border-radius: 999px;
+  border: 2px solid #cbb18a;
+  background: #fffdf8;
+  color: var(--ink-brown);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fp-claim-chip img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  border-radius: 50%;
+  background: #172742;
+}
+
+.fp-rename-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1.5px dashed rgba(180, 145, 95, 0.45);
+}
+
+.fp-rename-row .field-input {
+  flex: 1;
+  padding: 7px 10px;
+  font-size: 13px;
+}
+
+.fp-stats-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+
+.fp-stat-pill {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(20, 34, 58, 0.08);
+  border: 1px solid rgba(180, 145, 95, 0.45);
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ink-brown);
+}
+
+.fp-lb-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fp-lb-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1.5px solid rgba(203, 177, 138, 0.65);
+  font-size: 12.5px;
+}
+
+.fp-lb-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.fp-lb-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: contain;
+  background: #14223a;
+  border: 1.5px solid var(--brass-gold);
+  flex-shrink: 0;
+}
+
+.fp-lb-meta {
+  font-size: 10.5px;
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+.fp-lb-pts {
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #14223a;
+  color: var(--brass-light);
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 900;
+}
+
+

@@ -5,13 +5,14 @@ window.HolidayFeudPhone = (function () {
     villageSlug: 'langtry-and-friends',
     getActiveChar: () => null,
     getAllChars: () => [],
+    openStudioTab: () => {},
+    selectChar: () => {},
   };
 
   let feudState = null;
   let hostSheet = null;
   let hostMode = false;
   let myTeamId = null;
-  let guestName = '';
   let statusMsg = '';
   let statusErr = false;
   let prevFmSlotKey = null;
@@ -21,7 +22,6 @@ window.HolidayFeudPhone = (function () {
   let phoneAudioCtx = null;
 
   const TEAM_STORAGE_KEY = () => `holiday_feud_team_${ctx.villageSlug}`;
-  const GUEST_NAME_KEY = () => `holiday_feud_guest_${ctx.villageSlug}`;
 
   const REACTIONS = [
     '👏 Good Answer!',
@@ -77,32 +77,25 @@ window.HolidayFeudPhone = (function () {
     return String(str || '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
   }
 
-  function getPlayerIdentity() {
+  function getActiveCharacter() {
     const ch = ctx.getActiveChar();
-    if (ch) {
-      return {
-        playerId: ch.id,
-        charId: ch.id,
-        name: ch.name,
-        heroUrl: (ch.frames && ch.frames.idle) || ch.heroUrl || null,
-        subjectType: ch.subjectType || 'person',
-      };
-    }
-    const cleanGuest = (guestName || '').trim() || 'Holiday Guest';
+    if (!ch || !ch.id) return null;
     return {
-      playerId: `guest-${cleanGuest.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
-      charId: null,
-      name: cleanGuest,
-      heroUrl: null,
-      subjectType: 'person',
+      playerId: ch.id,
+      charId: ch.id,
+      name: ch.name,
+      heroUrl: (ch.frames && ch.frames.idle) || ch.heroUrl || null,
+      subjectType: ch.subjectType || 'person',
     };
   }
 
   function syncMyTeamFromState() {
+    myTeamId = null;
     if (!feudState) return;
-    const id = getPlayerIdentity();
+    const id = getActiveCharacter();
+    if (!id) return;
     for (const t of feudState.teams || []) {
-      if (t.members.some((m) => (id.charId && m.charId === id.charId) || m.id === id.playerId)) {
+      if (t.members.some((m) => m.charId === id.charId || m.id === id.charId)) {
         myTeamId = t.id;
         return;
       }
@@ -154,6 +147,60 @@ window.HolidayFeudPhone = (function () {
     }
   }
 
+  function renderStatsCardHtml() {
+    const lb = feudState?.leaderboard;
+    if (!lb || (!lb.players?.length && !lb.teams?.length && !lb.gamesPlayed)) return '';
+
+    let html = `<div class="fp-card">`;
+    html += `
+      <div class="fp-row-between" style="margin-bottom:8px">
+        <strong style="font-size:13.5px;color:var(--holly-red-dark)">🏆 Tonight's Feud Stats &amp; Leaders</strong>
+        <span style="font-size:11px;font-weight:800;color:var(--pine-dark)">${lb.gamesPlayed || 0} ${lb.gamesPlayed === 1 ? 'game' : 'games'}</span>
+      </div>
+    `;
+
+    if (lb.players?.length) {
+      html += `<div class="fp-lb-list" style="margin-bottom:${lb.teams?.length ? '10px' : '0'}">`;
+      lb.players.slice(0, 5).forEach((p, idx) => {
+        const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
+        html += `
+          <div class="fp-lb-row">
+            <div class="fp-lb-left">
+              <span style="font-weight:900;width:22px;text-align:center">${medal}</span>
+              ${p.heroUrl ? `<img class="fp-lb-avatar" src="${esc(p.heroUrl)}" alt="${esc(p.name)}" />` : ''}
+              <div style="min-width:0">
+                <div style="font-weight:800;color:var(--ink-brown);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.name)}</div>
+                <div class="fp-lb-meta">
+                  ${p.gamesWon || 0}W • ${p.answersHit || 0} hits • ${p.buzzesWon || 0} buzz${p.steals ? ` • ${p.steals} steal` : ''}${p.fastMoneyBest ? ` • ⚡${p.fastMoneyBest}` : ''}
+                </div>
+              </div>
+            </div>
+            <span class="fp-lb-pts">${p.pointsContributed || 0} pts</span>
+          </div>
+        `;
+      });
+      html += `</div>`;
+    }
+
+    if (lb.teams?.length) {
+      html += `<div style="font-size:11.5px;font-weight:800;color:var(--pine-dark);margin-bottom:5px">Team Records</div>`;
+      html += `<div class="fp-lb-list">`;
+      lb.teams.slice(0, 4).forEach((t) => {
+        const losses = Math.max(0, (t.gamesPlayed || 0) - (t.wins || 0));
+        html += `
+          <div class="fp-lb-row">
+            <span style="font-weight:800">${t.emoji || '🎯'} ${esc(t.name)}</span>
+            <span style="font-size:11.5px;font-weight:800;color:var(--pine-dark)">${t.wins || 0}W-${losses}L • Best ${t.bestScore || 0}</span>
+          </div>
+        `;
+      });
+      html += `</div>`;
+    }
+
+    html += `</div>`;
+    return html;
+  }
+
   function render() {
     updateTabBadge();
     const root = document.getElementById('feud-phone-root');
@@ -172,7 +219,14 @@ window.HolidayFeudPhone = (function () {
     const fmSlotChanged = curFmSlotKey !== prevFmSlotKey;
     prevFmSlotKey = curFmSlotKey;
 
-    const PRESERVED_IDS = new Set(['fp-guess-input', 'fp-fm-input', 'fp-guest-name', 'fh-ai-topic']);
+    const PRESERVED_IDS = new Set([
+      'fp-guess-input',
+      'fp-fm-input',
+      'fp-team-name-input',
+      'fh-rename-t1',
+      'fh-rename-t2',
+      'fh-ai-topic',
+    ]);
     const activeEl = document.activeElement;
     let savedInput = null;
     if (activeEl && PRESERVED_IDS.has(activeEl.id) && activeEl.id !== skipRestoreInputId) {
@@ -188,7 +242,7 @@ window.HolidayFeudPhone = (function () {
     skipRestoreInputId = null;
 
     syncMyTeamFromState();
-    const ident = getPlayerIdentity();
+    const ident = getActiveCharacter();
     const [t1, t2] = feudState.teams;
     const myTeam = feudState.teams.find((t) => t.id === myTeamId) || null;
 
@@ -197,7 +251,7 @@ window.HolidayFeudPhone = (function () {
         <div>
           <strong style="font-family:var(--font-display);font-size:18px;color:var(--holly-red-dark)">🎯 North Pole Holiday Feud</strong>
           <div style="font-size:12px;color:var(--ink-soft);font-weight:600">
-            ${feudState.active ? '📡 LIVE on the Big TV!' : 'Teens & Adults • Christmas, Pop Culture, Nashville & Sports'}
+            ${feudState.active ? '📡 LIVE on the Big TV!' : 'Teens & Adults • Up to 5 per Team • Character Required'}
           </div>
         </div>
         <button id="fp-toggle-host" type="button" class="btn-festive ${hostMode ? 'btn-brass' : 'btn-cream'}" style="padding:6px 12px;font-size:12px">
@@ -230,17 +284,22 @@ window.HolidayFeudPhone = (function () {
           <div style="font-size:38px;margin-bottom:4px">🎸🎄🏈</div>
           <h3 style="margin:0 0 6px;font-family:var(--font-display);color:var(--holly-red-dark)">Ready for Family Feud?</h3>
           <p style="margin:0 0 12px;font-size:13px;color:var(--ink-soft)">
-            Launch the 1960s North Pole Opry Game Show right onto the Big TV! Your sculpted village characters automatically step up to the team podiums!
+            Launch the 1960s North Pole Opry Game Show right onto the Big TV! Sculpted village characters (up to ${feudState.maxTeamSize || 5} per team) step right up to the podiums!
           </p>
           <button id="fp-launch-tv" type="button" class="btn-festive btn-brass" style="width:100%;padding:13px;font-size:16px">
             🎬 Launch Holiday Feud on TV!
           </button>
         </div>
       `;
+      html += renderStatsCardHtml();
     } else if (hostMode) {
       html += renderHostConsoleHtml();
+    } else if (!ident) {
+      html += renderCharacterGateHtml();
+      html += renderStatsCardHtml();
     } else {
       html += renderPlayerControllerHtml(ident, t1, t2, myTeam);
+      html += renderStatsCardHtml();
     }
 
     html += `<div id="feud-phone-status" class="status-banner${statusMsg ? ` is-show ${statusErr ? 'is-error' : 'is-ok'}` : ''}">${esc(statusMsg)}</div>`;
@@ -257,33 +316,94 @@ window.HolidayFeudPhone = (function () {
     }
   }
 
+  function renderCharacterGateHtml() {
+    const allChars = ctx.getAllChars() || [];
+    let out = `
+      <div id="fp-char-gate" class="fp-char-gate">
+        <div style="font-size:44px;line-height:1">🧸🎯</div>
+        <h3>Sculpt Your Character to Play!</h3>
+        <p style="margin:0 0 12px;font-size:13px;color:var(--ink-soft)">
+          Only sculpted North Pole Nashville characters can step onto the Holiday Feud podiums, slam the buzzer, name their team, and earn Hall of Fame stats!
+        </p>
+        <button id="fp-go-studio" type="button" class="btn-festive btn-brass" style="width:100%;padding:13px;font-size:15.5px">
+          ✨ Sculpt My Holiday Character →
+        </button>
+    `;
+
+    if (allChars.length) {
+      out += `
+        <div style="margin-top:12px;padding-top:10px;border-top:1.5px dashed rgba(180,145,95,0.5)">
+          <div style="font-size:12px;font-weight:800;color:var(--pine-dark)">Already sculpted on another phone? Tap your character:</div>
+          <div class="fp-claim-row">
+            ${allChars
+              .map((c) => {
+                const img = (c.frames && c.frames.idle) || c.heroUrl;
+                return `
+                  <button type="button" class="fp-claim-chip" data-claim-char="${esc(c.id)}">
+                    ${img ? `<img src="${esc(img)}" alt="${esc(c.name)}" />` : '<span>🧸</span>'}
+                    <span>${esc(c.name)}</span>
+                  </button>`;
+              })
+              .join('')}
+          </div>
+        </div>
+      `;
+    }
+    out += `</div>`;
+    return out;
+  }
+
   function renderPlayerControllerHtml(ident, t1, t2, myTeam) {
+    const maxTeam = feudState.maxTeamSize || 5;
+    const t1Full = t1.members.length >= maxTeam && myTeamId !== t1.id;
+    const t2Full = t2.members.length >= maxTeam && myTeamId !== t2.id;
+    const myStats = (feudState.leaderboard?.players || []).find((p) => p.charId === ident.charId) || null;
     let out = '';
 
-    // Identity + Team Picker Card
+    // Identity + Team Picker + Team Rename Card
     out += `
       <div class="fp-card">
         <div class="fp-row-between" style="margin-bottom:8px">
-          <span style="font-size:13px;font-weight:700;color:var(--pine-dark)">
-            Playing as: <strong>${ident.charId ? '🧸' : '👤'} ${esc(ident.name)}</strong>
+          <span style="display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:700;color:var(--pine-dark)">
+            ${ident.heroUrl ? `<img class="fp-lb-avatar" src="${esc(ident.heroUrl)}" alt="${esc(ident.name)}" />` : '🧸'}
+            <span>Playing as <strong>${esc(ident.name)}</strong></span>
           </span>
-          ${myTeam ? `<span class="fp-team-badge">${myTeam.emoji} ${esc(myTeam.name)}</span>` : '<span style="font-size:11.5px;color:var(--holly-red)">Pick a team!</span>'}
+          ${
+            myTeam
+              ? `<span class="fp-team-badge">${myTeam.emoji} ${esc(myTeam.name)}</span>`
+              : `<span style="font-size:11.5px;font-weight:800;color:var(--holly-red)">Pick a team! (Max ${maxTeam})</span>`
+          }
         </div>
         ${
-          !ident.charId
-            ? `<input id="fp-guest-name" class="field-input" style="padding:8px 11px;font-size:13.5px;margin-bottom:8px" maxlength="22" placeholder="Your name (or sculpt a character in Studio!)" value="${esc(guestName)}" />`
+          myStats
+            ? `<div class="fp-stats-pills" style="margin-bottom:9px">
+                 <span class="fp-stat-pill">🏆 ${myStats.gamesWon || 0}W</span>
+                 <span class="fp-stat-pill">🎯 ${myStats.answersHit || 0} hits</span>
+                 <span class="fp-stat-pill">⚡ ${myStats.buzzesWon || 0} buzz</span>
+                 ${myStats.steals ? `<span class="fp-stat-pill">🔥 ${myStats.steals} steal</span>` : ''}
+                 <span class="fp-stat-pill">⭐ ${myStats.pointsContributed || 0} pts</span>
+               </div>`
             : ''
         }
         <div class="fp-team-grid">
-          <button type="button" class="fp-team-btn t1${myTeamId === t1.id ? ' is-selected' : ''}" data-join-team="${t1.id}">
+          <button type="button" class="fp-team-btn t1${myTeamId === t1.id ? ' is-selected' : ''}" data-join-team="${t1.id}"${t1Full ? ' disabled' : ''}>
             <strong>${t1.emoji} ${esc(t1.name)}</strong>
-            <small>${t1.members.length} on podium</small>
+            <small>${t1Full ? `🔒 Full (${maxTeam}/${maxTeam})` : `${t1.members.length}/${maxTeam} on podium`}</small>
           </button>
-          <button type="button" class="fp-team-btn t2${myTeamId === t2.id ? ' is-selected' : ''}" data-join-team="${t2.id}">
+          <button type="button" class="fp-team-btn t2${myTeamId === t2.id ? ' is-selected' : ''}" data-join-team="${t2.id}"${t2Full ? ' disabled' : ''}>
             <strong>${t2.emoji} ${esc(t2.name)}</strong>
-            <small>${t2.members.length} on podium</small>
+            <small>${t2Full ? `🔒 Full (${maxTeam}/${maxTeam})` : `${t2.members.length}/${maxTeam} on podium`}</small>
           </button>
         </div>
+        ${
+          myTeam
+            ? `<form id="fp-rename-form" class="fp-rename-row">
+                 <input id="fp-team-name-input" class="field-input" maxlength="22" placeholder="Name your team..." value="${esc(myTeam.name)}" />
+                 <button type="submit" class="btn-festive btn-brass" style="padding:7px 11px;font-size:12px">✏️ Rename</button>
+                 <button id="fp-leave-team" type="button" class="btn-festive btn-cream" style="padding:7px 9px;font-size:11.5px" title="Free up your podium spot">Leave</button>
+               </form>`
+            : ''
+        }
       </div>
     `;
 
@@ -295,7 +415,7 @@ window.HolidayFeudPhone = (function () {
             ✨ Waiting in the Green Room!
           </div>
           <p style="margin:0 0 10px;font-size:13px;color:var(--ink-soft)">
-            Pick your team above! When everyone's ready, start Round 1 right from the TV or tap below!
+            Pick your team &amp; name it above (up to ${maxTeam} per side)! When everyone's ready, start Round 1 right from the TV or tap below!
           </p>
           <button id="fp-player-start" type="button" class="btn-festive btn-brass" style="width:100%">
             🎬 Start Round 1 Face-Off!
@@ -480,10 +600,18 @@ window.HolidayFeudPhone = (function () {
 
     // VICTORY!
     if (feudState.phase === 'victory') {
+      const mvp = feudState.matchMvp;
       out += `
         <div class="fp-card" style="text-align:center">
           <div style="font-size:40px">🏆</div>
           <strong style="font-size:16px;color:var(--holly-red-dark)">${esc(feudState.lastEvent?.message || 'Champions Crowned!')}</strong>
+          ${
+            mvp
+              ? `<div style="margin-top:8px;padding:7px 10px;border-radius:12px;background:#fff8e2;border:1.5px solid var(--brass-gold);font-size:12.5px;font-weight:800;color:var(--ink-brown)">
+                   🌟 Game MVP: ${esc(mvp.name)} (${mvp.pointsContributed} pts • ${mvp.answersHit} hits${mvp.steals ? ` • ${mvp.steals} steal` : ''})
+                 </div>`
+              : ''
+          }
           <div style="margin-top:10px">
             <button id="fp-play-again" type="button" class="btn-festive btn-brass">🔄 Play Again!</button>
           </div>
@@ -549,7 +677,14 @@ window.HolidayFeudPhone = (function () {
     if (feudState.phase === 'lobby') {
       out += `
         <div class="fp-card">
-          <div style="font-weight:800;margin-bottom:8px;color:var(--holly-red-dark)">Host Setup Controls</div>
+          <div style="font-weight:800;margin-bottom:8px;color:var(--holly-red-dark)">Host Setup Controls (Max ${feudState.maxTeamSize || 5}/team)</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px">
+            <input id="fh-rename-t1" class="field-input" style="font-size:12.5px;padding:7px 9px" maxlength="22" value="${esc(t1.name)}" placeholder="Team 1 Name" />
+            <input id="fh-rename-t2" class="field-input" style="font-size:12.5px;padding:7px 9px" maxlength="22" value="${esc(t2.name)}" placeholder="Team 2 Name" />
+          </div>
+          <button id="fh-save-names" type="button" class="btn-festive btn-cream" style="width:100%;margin-bottom:8px;padding:7px;font-size:12.5px">
+            ✏️ Save Team Names
+          </button>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
             <button id="fh-draft" type="button" class="btn-festive btn-pine" style="font-size:13px">🎲 Auto-Draft Cast</button>
             <button id="fh-mode-toggle" type="button" class="btn-festive btn-cream" style="font-size:12.5px">
@@ -690,21 +825,24 @@ window.HolidayFeudPhone = (function () {
       launchBtn.onclick = () => api('open').catch((e) => setStatus(e.message, true));
     }
 
-    const guestInp = document.getElementById('fp-guest-name');
-    if (guestInp) {
-      guestInp.oninput = () => {
-        guestName = guestInp.value;
-        try { localStorage.setItem(GUEST_NAME_KEY(), guestName); } catch (_) {}
-      };
+    // Character Gate Controls
+    const goStudio = document.getElementById('fp-go-studio');
+    if (goStudio) {
+      goStudio.onclick = () => ctx.openStudioTab();
     }
+    document.querySelectorAll('[data-claim-char]').forEach((btn) => {
+      btn.onclick = () => {
+        ctx.selectChar(btn.dataset.claimChar);
+        setStatus('');
+      };
+    });
 
     document.querySelectorAll('[data-join-team]').forEach((btn) => {
       btn.onclick = async () => {
         const teamId = btn.dataset.joinTeam;
-        const id = getPlayerIdentity();
+        const id = getActiveCharacter();
+        if (!id) return setStatus('Sculpt your character in the Studio first!', true);
         try {
-          myTeamId = teamId;
-          try { localStorage.setItem(TEAM_STORAGE_KEY(), teamId); } catch (_) {}
           await api('join-team', {
             teamId,
             playerId: id.playerId,
@@ -713,12 +851,49 @@ window.HolidayFeudPhone = (function () {
             heroUrl: id.heroUrl,
             subjectType: id.subjectType,
           });
+          myTeamId = teamId;
+          try { localStorage.setItem(TEAM_STORAGE_KEY(), teamId); } catch (_) {}
           setStatus('');
         } catch (err) {
+          playPhoneSfx('feud-duplicate');
           setStatus(err.message, true);
         }
       };
     });
+
+    // Player Team Rename Form
+    const renameForm = document.getElementById('fp-rename-form');
+    if (renameForm) {
+      renameForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const inp = document.getElementById('fp-team-name-input');
+        const name = inp?.value.trim();
+        const id = getActiveCharacter();
+        if (!name || !myTeamId || !id) return;
+        skipRestoreInputId = 'fp-team-name-input';
+        try {
+          await api('rename-team', { teamId: myTeamId, charId: id.charId, name });
+          setStatus(`✏️ Team renamed to “${name}”!`, false);
+        } catch (err) {
+          setStatus(err.message, true);
+        }
+      };
+    }
+
+    const leaveBtn = document.getElementById('fp-leave-team');
+    if (leaveBtn) {
+      leaveBtn.onclick = async () => {
+        const id = getActiveCharacter();
+        if (!id) return;
+        try {
+          await api('leave-team', { charId: id.charId });
+          myTeamId = null;
+          setStatus('Stepped off the podium — your spot is open!', false);
+        } catch (err) {
+          setStatus(err.message, true);
+        }
+      };
+    }
 
     const pStart = document.getElementById('fp-player-start');
     if (pStart) pStart.onclick = () => api('start').catch((e) => setStatus(e.message, true));
@@ -727,9 +902,10 @@ window.HolidayFeudPhone = (function () {
     const bigBuzz = document.getElementById('fp-big-buzzer');
     if (bigBuzz) {
       bigBuzz.onclick = async () => {
+        const id = getActiveCharacter();
+        if (!id) return setStatus('Sculpt your character first to buzz in!', true);
         if (navigator.vibrate) navigator.vibrate(65);
         playPhoneSfx('feud-buzz');
-        const id = getPlayerIdentity();
         try {
           const res = await api('buzz', { teamId: myTeamId, playerName: id.name, charId: id.charId });
           if (res.accepted) setStatus('⚡ YOU BUZZED IN FIRST! Shout or type your guess!', false);
@@ -741,9 +917,19 @@ window.HolidayFeudPhone = (function () {
     }
 
     const playBtn = document.getElementById('fp-btn-play');
-    if (playBtn) playBtn.onclick = () => api('play-or-pass', { decision: 'play' }).catch((e) => setStatus(e.message, true));
+    if (playBtn) {
+      playBtn.onclick = () => {
+        const id = getActiveCharacter();
+        api('play-or-pass', { decision: 'play', charId: id?.charId }).catch((e) => setStatus(e.message, true));
+      };
+    }
     const passBtn = document.getElementById('fp-btn-pass');
-    if (passBtn) passBtn.onclick = () => api('play-or-pass', { decision: 'pass' }).catch((e) => setStatus(e.message, true));
+    if (passBtn) {
+      passBtn.onclick = () => {
+        const id = getActiveCharacter();
+        api('play-or-pass', { decision: 'pass', charId: id?.charId }).catch((e) => setStatus(e.message, true));
+      };
+    }
 
     const guessForm = document.getElementById('fp-guess-form');
     if (guessForm) {
@@ -752,9 +938,10 @@ window.HolidayFeudPhone = (function () {
         const inp = document.getElementById('fp-guess-input');
         const text = inp.value.trim();
         if (!text) return;
+        const id = getActiveCharacter();
+        if (!id) return setStatus('Sculpt your character first to guess!', true);
         inp.value = '';
         skipRestoreInputId = 'fp-guess-input';
-        const id = getPlayerIdentity();
         try {
           const res = await api('guess', { teamId: myTeamId, playerName: id.name, charId: id.charId, text });
           if (res.outcome === 'hit') {
@@ -783,10 +970,16 @@ window.HolidayFeudPhone = (function () {
         const inp = document.getElementById('fp-fm-input');
         const text = inp.value.trim();
         if (!text) return;
+        const id = getActiveCharacter();
+        if (!hostMode && !id) return setStatus('Sculpt your character first to play Fast Money!', true);
         inp.value = '';
         skipRestoreInputId = 'fp-fm-input';
         try {
-          const res = await api('fast-money/answer', { text });
+          const res = await api('fast-money/answer', {
+            text,
+            charId: id?.charId || null,
+            isHostOverride: hostMode,
+          });
           if (res.duplicate) {
             playPhoneSfx('feud-duplicate');
             setStatus('🚨 UH-UH! Player 1 already said that — try another!', true);
@@ -809,7 +1002,8 @@ window.HolidayFeudPhone = (function () {
     // Live Crowd Reactions
     document.querySelectorAll('[data-react]').forEach((btn) => {
       btn.onclick = () => {
-        const id = getPlayerIdentity();
+        const id = getActiveCharacter();
+        if (!id) return;
         api('react', {
           teamId: myTeamId || 'team-1',
           charId: id.charId,
@@ -844,6 +1038,19 @@ window.HolidayFeudPhone = (function () {
     }
 
     // Host Console Controls
+    const fhSaveNames = document.getElementById('fh-save-names');
+    if (fhSaveNames) {
+      fhSaveNames.onclick = async () => {
+        const team1Name = document.getElementById('fh-rename-t1')?.value.trim();
+        const team2Name = document.getElementById('fh-rename-t2')?.value.trim();
+        try {
+          await api('config', { team1Name, team2Name });
+          setStatus('✏️ Team names updated on TV!', false);
+        } catch (err) {
+          setStatus(err.message, true);
+        }
+      };
+    }
     document.querySelectorAll('[data-host-reveal]').forEach((btn) => {
       btn.onclick = () => {
         playPhoneSfx('feud-ding');
@@ -868,22 +1075,22 @@ window.HolidayFeudPhone = (function () {
     if (fhBuzzT1) {
       fhBuzzT1.onclick = () => {
         playPhoneSfx('feud-buzz');
-        api('buzz', { teamId: 'team-1', playerName: feudState.teams[0]?.name || 'Team 1' }).catch(() => {});
+        api('buzz', { teamId: 'team-1', playerName: feudState.teams[0]?.name || 'Team 1', isHostOverride: true }).catch(() => {});
       };
     }
     const fhBuzzT2 = document.getElementById('fh-buzz-t2');
     if (fhBuzzT2) {
       fhBuzzT2.onclick = () => {
         playPhoneSfx('feud-buzz');
-        api('buzz', { teamId: 'team-2', playerName: feudState.teams[1]?.name || 'Team 2' }).catch(() => {});
+        api('buzz', { teamId: 'team-2', playerName: feudState.teams[1]?.name || 'Team 2', isHostOverride: true }).catch(() => {});
       };
     }
     const fhResetBuzz = document.getElementById('fh-reset-buzz');
     if (fhResetBuzz) fhResetBuzz.onclick = () => api('reset-buzzer').catch(() => {});
     const fhGiveT1 = document.getElementById('fh-give-t1');
-    if (fhGiveT1) fhGiveT1.onclick = () => api('play-or-pass', { decision: 'play', teamId: 'team-1' }).catch(() => {});
+    if (fhGiveT1) fhGiveT1.onclick = () => api('play-or-pass', { decision: 'play', teamId: 'team-1', isHostOverride: true }).catch(() => {});
     const fhGiveT2 = document.getElementById('fh-give-t2');
-    if (fhGiveT2) fhGiveT2.onclick = () => api('play-or-pass', { decision: 'play', teamId: 'team-2' }).catch(() => {});
+    if (fhGiveT2) fhGiveT2.onclick = () => api('play-or-pass', { decision: 'play', teamId: 'team-2', isHostOverride: true }).catch(() => {});
     const fhRevAll = document.getElementById('fh-reveal-all');
     if (fhRevAll) fhRevAll.onclick = () => api('reveal-all').catch(() => {});
     const fhSkip = document.getElementById('fh-skip');
@@ -893,7 +1100,13 @@ window.HolidayFeudPhone = (function () {
     const fhDraft = document.getElementById('fh-draft');
     if (fhDraft) fhDraft.onclick = () => api('auto-draft').catch(() => {});
     const fhStart = document.getElementById('fh-start');
-    if (fhStart) fhStart.onclick = () => api('start').catch(() => {});
+    if (fhStart) {
+      fhStart.onclick = () => {
+        const team1Name = document.getElementById('fh-rename-t1')?.value.trim();
+        const team2Name = document.getElementById('fh-rename-t2')?.value.trim();
+        api('start', { team1Name, team2Name }).catch(() => {});
+      };
+    }
     const fhMode = document.getElementById('fh-mode-toggle');
     if (fhMode) {
       fhMode.onclick = () =>
@@ -954,7 +1167,6 @@ window.HolidayFeudPhone = (function () {
     ctx = { ...ctx, ...options };
     try {
       myTeamId = localStorage.getItem(TEAM_STORAGE_KEY()) || null;
-      guestName = localStorage.getItem(GUEST_NAME_KEY()) || '';
     } catch (_) {}
     if (options.initialFeud) {
       feudState = options.initialFeud;
