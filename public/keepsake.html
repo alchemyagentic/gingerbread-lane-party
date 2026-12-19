@@ -81,6 +81,91 @@
       .cast-3d { width: 100%; height: 210px; border-radius: 14px; background: #16263f; }
       .cast-downloads { display: flex; gap: 7px; flex-wrap: wrap; }
       .cast-downloads a, .cast-downloads button { font-size: 12.5px; padding: 7px 12px; }
+      .feud-stats-summary {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 14px;
+      }
+      .feud-stat-pill {
+        padding: 7px 14px;
+        border-radius: 999px;
+        background: rgba(255, 250, 240, 0.12);
+        border: 1.5px solid rgba(255, 226, 145, 0.45);
+        color: #fff7e8;
+        font-size: 13px;
+        font-weight: 700;
+      }
+      .feud-stat-pill strong { color: var(--brass-light); }
+      .feud-lb-panel {
+        border-radius: 22px;
+        background: linear-gradient(180deg, #fffaf0 0%, var(--parchment) 100%);
+        border: 3px solid var(--brass-gold);
+        color: var(--ink-brown);
+        padding: 16px;
+        box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4);
+        margin-bottom: 18px;
+      }
+      .feud-lb-panel h3 {
+        margin: 0 0 10px;
+        font-family: var(--font-display);
+        font-size: 19px;
+        color: var(--holly-red-dark);
+      }
+      .feud-lb-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+      .feud-lb-table th, .feud-lb-table td {
+        padding: 8px 10px;
+        border-bottom: 1px solid rgba(90, 56, 30, 0.14);
+        text-align: left;
+      }
+      .feud-lb-table th {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--ink-soft);
+      }
+      .feud-lb-player {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 800;
+      }
+      .feud-lb-player img {
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+        object-fit: contain;
+        background: #1a2942;
+        border: 1.5px solid var(--brass-gold);
+      }
+      .feud-team-records {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 18px;
+      }
+      .feud-team-rec-card {
+        flex: 1 1 210px;
+        border-radius: 16px;
+        background: rgba(255, 250, 240, 0.1);
+        border: 2px solid rgba(255, 226, 145, 0.4);
+        padding: 11px 14px;
+        color: #fff7e8;
+      }
+      .feud-team-rec-card strong {
+        display: block;
+        font-family: var(--font-display);
+        font-size: 17px;
+        color: var(--brass-light);
+      }
+      .feud-team-rec-card span { font-size: 12.5px; opacity: 0.9; }
+      @media (max-width: 680px) {
+        .feud-lb-table .hide-sm { display: none; }
+      }
     </style>
   </head>
   <body class="keepsake-page">
@@ -99,7 +184,10 @@
       </header>
 
       <section id="feud-hof-section" style="display: none">
-        <h2 class="ks-section-title">🏆 Holiday Feud Hall of Fame</h2>
+        <h2 class="ks-section-title">🏆 Holiday Feud Hall of Fame &amp; Stats</h2>
+        <div id="feud-stats-summary" class="feud-stats-summary"></div>
+        <div id="feud-player-lb"></div>
+        <div id="feud-team-records" class="feud-team-records"></div>
         <div id="feud-hof-grid" class="cast-grid"></div>
       </section>
 
@@ -171,21 +259,105 @@
           document.getElementById('ks-title').textContent = `🎁 ${st.partyTitle} — Keepsake Album`;
           document.getElementById('ks-count').textContent = String(st.characters.length);
 
-          // Holiday Feud Hall of Fame
+          // Holiday Feud Hall of Fame, Player Career Stats & Team Records
           const hofSec = document.getElementById('feud-hof-section');
+          const sumEl = document.getElementById('feud-stats-summary');
+          const lbEl = document.getElementById('feud-player-lb');
+          const teamRecEl = document.getElementById('feud-team-records');
           const hofGrid = document.getElementById('feud-hof-grid');
+          sumEl.innerHTML = '';
+          lbEl.innerHTML = '';
+          teamRecEl.innerHTML = '';
           hofGrid.innerHTML = '';
-          if (st.feudWinners && st.feudWinners.length) {
+
+          const lb = data.feud?.leaderboard || null;
+          const lbPlayers = lb?.players || [];
+          const lbTeams = lb?.teams || [];
+          const winners = st.feudWinners || [];
+          const hasFeudData = winners.length > 0 || lbPlayers.length > 0 || lbTeams.length > 0 || (lb?.gamesPlayed || 0) > 0;
+
+          if (hasFeudData) {
             hofSec.style.display = 'block';
-            for (const w of st.feudWinners) {
+
+            const pills = [];
+            if (lb?.gamesPlayed) pills.push(`<div class="feud-stat-pill">🎮 <strong>${lb.gamesPlayed}</strong> ${lb.gamesPlayed === 1 ? 'Match' : 'Matches'} Played</div>`);
+            if (lb?.highTeamScore) pills.push(`<div class="feud-stat-pill">🔥 High Team Score: <strong>${esc(lb.highTeamScore.teamName)} (${lb.highTeamScore.score} pts)</strong></div>`);
+            if (lbPlayers[0]) pills.push(`<div class="feud-stat-pill">👑 Party MVP Leader: <strong>${esc(lbPlayers[0].name)} (${lbPlayers[0].pointsContributed || 0} pts)</strong></div>`);
+            sumEl.innerHTML = pills.join('');
+
+            if (lbPlayers.length) {
+              const medals = ['🥇', '🥈', '🥉'];
+              lbEl.innerHTML = `
+                <div class="feud-lb-panel">
+                  <h3>⭐ Player Career Stats Leaderboard</h3>
+                  <table class="feud-lb-table">
+                    <thead>
+                      <tr>
+                        <th>Player</th>
+                        <th>Pts</th>
+                        <th>Wins</th>
+                        <th>Hits</th>
+                        <th class="hide-sm">#1s</th>
+                        <th class="hide-sm">Buzzes</th>
+                        <th class="hide-sm">Steals</th>
+                        <th class="hide-sm">Fast $ Best</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${lbPlayers
+                        .map((p, idx) => {
+                          const avatar = p.heroUrl
+                            ? `<img src="${esc(p.heroUrl)}" alt="${esc(p.name)}" />`
+                            : `<span>${p.subjectType === 'pet' ? '🐾' : '⭐'}</span>`;
+                          return `
+                            <tr>
+                              <td>
+                                <div class="feud-lb-player">
+                                  <span>${medals[idx] || `#${idx + 1}`}</span>
+                                  ${avatar}
+                                  <span>${esc(p.name)}</span>
+                                </div>
+                              </td>
+                              <td><strong>${p.pointsContributed || 0}</strong></td>
+                              <td>${p.gamesWon || 0}/${p.gamesPlayed || 0}</td>
+                              <td>${p.answersHit || 0}</td>
+                              <td class="hide-sm">${p.topAnswers || 0}</td>
+                              <td class="hide-sm">${p.buzzesWon || 0}</td>
+                              <td class="hide-sm">${p.steals || 0}</td>
+                              <td class="hide-sm">${p.fastMoneyBest ? `${p.fastMoneyBest} pts` : '—'}</td>
+                            </tr>
+                          `;
+                        })
+                        .join('')}
+                    </tbody>
+                  </table>
+                </div>
+              `;
+            }
+
+            if (lbTeams.length) {
+              teamRecEl.innerHTML = lbTeams
+                .map((t) => {
+                  const losses = t.losses !== undefined ? t.losses : Math.max(0, (t.gamesPlayed || 0) - (t.wins || 0));
+                  return `
+                <div class="feud-team-rec-card">
+                  <strong>${t.emoji || '🏅'} ${esc(t.name)}</strong>
+                  <span>${t.wins || 0}W–${losses}L • Best Score: ${t.bestScore || 0} pts</span>
+                </div>`;
+                })
+                .join('');
+            }
+
+            for (const w of winners) {
               const card = document.createElement('div');
               card.className = 'cast-card';
               card.innerHTML = `
                 <h3 class="cast-name">🏆 ${esc(w.teamName)}</h3>
                 <div style="font-weight:700;color:var(--pine-dark)">
-                  Winning Score: ${Number(w.score) || 0} pts${w.fastMoneyScore !== null && w.fastMoneyScore !== undefined ? ` • Fast Money: ${w.fastMoneyScore} pts` : ''}
+                  Final: ${Number(w.score) || 0}${w.opponentName ? ` vs ${esc(w.opponentName)} (${Number(w.opponentScore) || 0})` : ' pts'}${w.fastMoneyScore !== null && w.fastMoneyScore !== undefined ? ` • Fast Money: ${w.fastMoneyScore} pts` : ''}
                 </div>
                 ${w.wonGrandPrize ? '<div style="font-weight:800;color:var(--holly-red-dark)">⭐ 200+ Fast Money Grand Trophy Winner!</div>' : ''}
+                ${w.mvp ? `<div style="font-size:13px;font-weight:800;color:var(--holly-red-dark)">🌟 Game MVP: ${esc(w.mvp.name)} (${w.mvp.points || 0} pts${w.mvp.hits ? `, ${w.mvp.hits} hits` : ''})</div>` : ''}
                 ${w.members && w.members.length ? `<div style="font-size:13px;color:var(--ink-soft)">Team: ${esc(w.members.join(', '))}</div>` : ''}
               `;
               hofGrid.appendChild(card);
