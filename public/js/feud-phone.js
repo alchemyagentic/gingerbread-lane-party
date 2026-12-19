@@ -14,6 +14,11 @@ window.HolidayFeudPhone = (function () {
   let guestName = '';
   let statusMsg = '';
   let statusErr = false;
+  let prevFmSlotKey = null;
+  let skipRestoreInputId = null;
+
+  const PHONE_SFX = {};
+  let phoneAudioCtx = null;
 
   const TEAM_STORAGE_KEY = () => `holiday_feud_team_${ctx.villageSlug}`;
   const GUEST_NAME_KEY = () => `holiday_feud_guest_${ctx.villageSlug}`;
@@ -26,6 +31,47 @@ window.HolidayFeudPhone = (function () {
     '😂 No Way!',
     '❄️ Brutal!',
   ];
+
+  function playPhoneBeep(name) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!phoneAudioCtx) phoneAudioCtx = new AC();
+      if (phoneAudioCtx.state === 'suspended') phoneAudioCtx.resume().catch(() => {});
+      const now = phoneAudioCtx.currentTime;
+      const osc = phoneAudioCtx.createOscillator();
+      const gain = phoneAudioCtx.createGain();
+      osc.type = name === 'feud-strike' || name === 'feud-duplicate' ? 'sawtooth' : 'triangle';
+      osc.frequency.setValueAtTime(
+        name === 'feud-strike' ? 140 : name === 'feud-duplicate' ? 185 : name === 'feud-buzz' ? 880 : 1046.5,
+        now
+      );
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.09, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+      osc.connect(gain);
+      gain.connect(phoneAudioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.28);
+    } catch (_) {}
+  }
+
+  function playPhoneSfx(name) {
+    try {
+      let base = PHONE_SFX[name];
+      if (!base) {
+        base = new Audio(`/assets/audio/sfx/${name}.mp3`);
+        base.preload = 'auto';
+        PHONE_SFX[name] = base;
+      }
+      const clone = base.cloneNode();
+      clone.volume = 0.72;
+      const p = clone.play();
+      if (p && p.catch) p.catch(() => playPhoneBeep(name));
+    } catch (_) {
+      playPhoneBeep(name);
+    }
+  }
 
   function esc(str) {
     return String(str || '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
@@ -118,6 +164,29 @@ window.HolidayFeudPhone = (function () {
       return;
     }
 
+    // Preserve active phone text input value/caret across background WebSocket syncs
+    const curFmSlotKey =
+      feudState.phase === 'fast-money' && feudState.fastMoney
+        ? `${feudState.fastMoney.stage}:${feudState.fastMoney.activeIndex}`
+        : null;
+    const fmSlotChanged = curFmSlotKey !== prevFmSlotKey;
+    prevFmSlotKey = curFmSlotKey;
+
+    const PRESERVED_IDS = new Set(['fp-guess-input', 'fp-fm-input', 'fp-guest-name', 'fh-ai-topic']);
+    const activeEl = document.activeElement;
+    let savedInput = null;
+    if (activeEl && PRESERVED_IDS.has(activeEl.id) && activeEl.id !== skipRestoreInputId) {
+      if (!(activeEl.id === 'fp-fm-input' && fmSlotChanged)) {
+        savedInput = {
+          id: activeEl.id,
+          value: activeEl.value,
+          start: activeEl.selectionStart,
+          end: activeEl.selectionEnd,
+        };
+      }
+    }
+    skipRestoreInputId = null;
+
     syncMyTeamFromState();
     const ident = getPlayerIdentity();
     const [t1, t2] = feudState.teams;
@@ -177,6 +246,15 @@ window.HolidayFeudPhone = (function () {
     html += `<div id="feud-phone-status" class="status-banner${statusMsg ? ` is-show ${statusErr ? 'is-error' : 'is-ok'}` : ''}">${esc(statusMsg)}</div>`;
     root.innerHTML = html;
     wireRenderedEvents(ident);
+
+    if (savedInput) {
+      const restored = document.getElementById(savedInput.id);
+      if (restored) {
+        restored.value = savedInput.value;
+        restored.focus();
+        try { restored.setSelectionRange(savedInput.start, savedInput.end); } catch (_) {}
+      }
+    }
   }
 
   function renderPlayerControllerHtml(ident, t1, t2, myTeam) {
@@ -435,9 +513,14 @@ window.HolidayFeudPhone = (function () {
   // =========================================================================
   function renderHostConsoleHtml() {
     const [t1, t2] = feudState.teams;
+    const hasReadableQ = Boolean(feudState.currentQuestion) || (feudState.phase === 'fast-money' && Boolean(feudState.fastMoney));
     let out = `
       <div class="fp-host-banner">
         <strong>🎤 HOST MC CUE CARD — KEEP SCREEN HIDDEN FROM PLAYERS!</strong>
+      </div>
+      <div class="fp-card" style="display:flex;gap:7px;flex-wrap:wrap;justify-content:center;padding:8px 10px">
+        ${hasReadableQ ? '<button id="fh-cue-read" type="button" class="btn-festive btn-brass" style="flex:1;min-width:130px;font-size:12.5px;padding:7px 10px">🔊 Read Q on TV</button>' : ''}
+        <button id="fh-cue-applause" type="button" class="btn-festive btn-pine" style="flex:1;min-width:110px;font-size:12.5px;padding:7px 10px">👏 Applause</button>
       </div>
     `;
 
@@ -536,6 +619,12 @@ window.HolidayFeudPhone = (function () {
 
           <div class="fh-actions-grid" style="margin-top:10px">
             <button id="fh-strike" type="button" class="btn-festive" style="grid-column:span 2;padding:12px;font-size:16px">❌ STRIKE! (${feudState.strikes}/3)</button>
+            ${
+              feudState.phase === 'faceoff' && feudState.faceoff?.buzzerOpen
+                ? `<button id="fh-buzz-t1" type="button" class="btn-festive btn-brass" style="font-size:12px">🔔 ${esc(t1.name)} Buzzed</button>
+                   <button id="fh-buzz-t2" type="button" class="btn-festive btn-brass" style="font-size:12px">🔔 ${esc(t2.name)} Buzzed</button>`
+                : ''
+            }
             ${feudState.phase === 'faceoff' ? '<button id="fh-reset-buzz" type="button" class="btn-festive btn-cream" style="font-size:12.5px">🔔 Reset Buzzer</button>' : ''}
             ${
               feudState.phase === 'play-or-pass' || feudState.phase === 'faceoff'
@@ -639,6 +728,7 @@ window.HolidayFeudPhone = (function () {
     if (bigBuzz) {
       bigBuzz.onclick = async () => {
         if (navigator.vibrate) navigator.vibrate(65);
+        playPhoneSfx('feud-buzz');
         const id = getPlayerIdentity();
         try {
           const res = await api('buzz', { teamId: myTeamId, playerName: id.name, charId: id.charId });
@@ -663,14 +753,24 @@ window.HolidayFeudPhone = (function () {
         const text = inp.value.trim();
         if (!text) return;
         inp.value = '';
+        skipRestoreInputId = 'fp-guess-input';
         const id = getPlayerIdentity();
         try {
           const res = await api('guess', { teamId: myTeamId, playerName: id.name, charId: id.charId, text });
-          if (res.outcome === 'hit') setStatus('🎉 ON THE BOARD!!', false);
-          else if (res.outcome === 'strike') setStatus('❌ Not on the board!', true);
-          else if (res.outcome === 'duplicate') setStatus('🔁 Already up there — try another!', true);
-          else setStatus('🎤 Sent to the Host!', false);
+          if (res.outcome === 'hit') {
+            playPhoneSfx('feud-ding');
+            setStatus('🎉 ON THE BOARD!!', false);
+          } else if (res.outcome === 'strike') {
+            playPhoneSfx('feud-strike');
+            setStatus('❌ Not on the board!', true);
+          } else if (res.outcome === 'duplicate') {
+            playPhoneSfx('feud-duplicate');
+            setStatus('🔁 Already up there — try another!', true);
+          } else {
+            setStatus('🎤 Sent to the Host!', false);
+          }
         } catch (err) {
+          playPhoneSfx('feud-duplicate');
           setStatus(err.message, true);
         }
       };
@@ -684,10 +784,15 @@ window.HolidayFeudPhone = (function () {
         const text = inp.value.trim();
         if (!text) return;
         inp.value = '';
+        skipRestoreInputId = 'fp-fm-input';
         try {
           const res = await api('fast-money/answer', { text });
-          if (res.duplicate) setStatus('🚨 UH-UH! Player 1 already said that — try another!', true);
-          else setStatus('');
+          if (res.duplicate) {
+            playPhoneSfx('feud-duplicate');
+            setStatus('🚨 UH-UH! Player 1 already said that — try another!', true);
+          } else {
+            setStatus('');
+          }
         } catch (err) {
           setStatus(err.message, true);
         }
@@ -714,14 +819,65 @@ window.HolidayFeudPhone = (function () {
       };
     });
 
+    // Host Audio Cues -> TV
+    const fhCueRead = document.getElementById('fh-cue-read');
+    if (fhCueRead) {
+      fhCueRead.onclick = async () => {
+        try {
+          await api('cue', { cue: 'read-question' });
+          setStatus('🔊 Reading question aloud on the Big TV!', false);
+        } catch (err) {
+          setStatus(err.message, true);
+        }
+      };
+    }
+    const fhCueApplause = document.getElementById('fh-cue-applause');
+    if (fhCueApplause) {
+      fhCueApplause.onclick = async () => {
+        try {
+          await api('cue', { cue: 'applause' });
+          setStatus('👏 Cueing studio applause on TV!', false);
+        } catch (err) {
+          setStatus(err.message, true);
+        }
+      };
+    }
+
     // Host Console Controls
     document.querySelectorAll('[data-host-reveal]').forEach((btn) => {
-      btn.onclick = () => api('reveal', { answerIndex: Number(btn.dataset.hostReveal) }).catch((e) => setStatus(e.message, true));
+      btn.onclick = () => {
+        playPhoneSfx('feud-ding');
+        api('reveal', { answerIndex: Number(btn.dataset.hostReveal) }).catch((e) => setStatus(e.message, true));
+      };
     });
     const fhStrike = document.getElementById('fh-strike');
-    if (fhStrike) fhStrike.onclick = () => api('strike').catch(() => {});
+    if (fhStrike) {
+      fhStrike.onclick = () => {
+        playPhoneSfx('feud-strike');
+        api('strike').catch(() => {});
+      };
+    }
     const fhReject = document.getElementById('fh-reject-strike');
-    if (fhReject) fhReject.onclick = () => api('strike', { guessText: hostSheet?.pendingGuess?.text }).catch(() => {});
+    if (fhReject) {
+      fhReject.onclick = () => {
+        playPhoneSfx('feud-strike');
+        api('strike', { guessText: hostSheet?.pendingGuess?.text }).catch(() => {});
+      };
+    }
+    const fhBuzzT1 = document.getElementById('fh-buzz-t1');
+    if (fhBuzzT1) {
+      fhBuzzT1.onclick = () => {
+        playPhoneSfx('feud-buzz');
+        api('buzz', { teamId: 'team-1', playerName: feudState.teams[0]?.name || 'Team 1' }).catch(() => {});
+      };
+    }
+    const fhBuzzT2 = document.getElementById('fh-buzz-t2');
+    if (fhBuzzT2) {
+      fhBuzzT2.onclick = () => {
+        playPhoneSfx('feud-buzz');
+        api('buzz', { teamId: 'team-2', playerName: feudState.teams[1]?.name || 'Team 2' }).catch(() => {});
+      };
+    }
     const fhResetBuzz = document.getElementById('fh-reset-buzz');
     if (fhResetBuzz) fhResetBuzz.onclick = () => api('reset-buzzer').catch(() => {});
     const fhGiveT1 = document.getElementById('fh-give-t1');
@@ -768,8 +924,11 @@ window.HolidayFeudPhone = (function () {
     const fhAiBtn = document.getElementById('fh-ai-create');
     if (fhAiBtn) {
       fhAiBtn.onclick = async () => {
-        const topic = document.getElementById('fh-ai-topic')?.value.trim();
+        const inp = document.getElementById('fh-ai-topic');
+        const topic = inp?.value.trim();
         if (!topic) return setStatus('Type a topic first!', true);
+        if (inp) inp.value = '';
+        skipRestoreInputId = 'fh-ai-topic';
         fhAiBtn.disabled = true;
         setStatus('✨ Gemini is crafting your custom Family Feud board (~3s)...', false);
         try {

@@ -1442,6 +1442,20 @@ app.post('/api/feud/start', (req, res) => {
   }
 });
 
+function recordVictoryWinner(slug, g) {
+  const winner = g.teams[0].score >= g.teams[1].score ? g.teams[0] : g.teams[1];
+  const fmScore = g.fastMoney
+    ? g.fastMoney.p1Entries.reduce((s, e) => s + e.points, 0) + g.fastMoney.p2Entries.reduce((s, e) => s + e.points, 0)
+    : null;
+  store.recordFeudWinner(slug, {
+    teamName: winner.name,
+    score: winner.score,
+    fastMoneyScore: fmScore,
+    wonGrandPrize: Boolean(g.fastMoney?.wonGrandPrize),
+    members: winner.members.map((m) => m.name),
+  });
+}
+
 app.post('/api/feud/next-round', (req, res) => {
   const slug = resolveSlug(req);
   try {
@@ -1450,7 +1464,8 @@ app.post('/api/feud/next-round', (req, res) => {
       if (g.fastMoneyEnabled && !g.fastMoney) {
         feud.startFastMoney(slug);
       } else {
-        feud.finishGameToVictory(slug);
+        const finished = feud.finishGameToVictory(slug);
+        recordVictoryWinner(slug, finished);
       }
     } else {
       feud.startNextRound(slug);
@@ -1619,17 +1634,7 @@ app.post('/api/feud/fast-money/reveal', (req, res) => {
 app.post('/api/feud/finish', (req, res) => {
   const slug = resolveSlug(req);
   const g = feud.finishGameToVictory(slug);
-  const winner = g.teams[0].score >= g.teams[1].score ? g.teams[0] : g.teams[1];
-  const fmScore = g.fastMoney
-    ? g.fastMoney.p1Entries.reduce((s, e) => s + e.points, 0) + g.fastMoney.p2Entries.reduce((s, e) => s + e.points, 0)
-    : null;
-  store.recordFeudWinner(slug, {
-    teamName: winner.name,
-    score: winner.score,
-    fastMoneyScore: fmScore,
-    wonGrandPrize: Boolean(g.fastMoney?.wonGrandPrize),
-    members: winner.members.map((m) => m.name),
-  });
+  recordVictoryWinner(slug, g);
   res.json({ feud: broadcastFeud(slug) });
 });
 
@@ -1644,6 +1649,19 @@ app.post('/api/feud/react', (req, res) => {
     teamId,
     charId,
     playerName,
+    text,
+    at: Date.now(),
+  });
+  res.json({ ok: true });
+});
+
+app.post('/api/feud/cue', (req, res) => {
+  const slug = resolveSlug(req);
+  const cue = String(req.body?.cue || 'applause').trim().slice(0, 32);
+  const text = req.body?.text ? String(req.body.text).trim().slice(0, 220) : undefined;
+  broadcastToVillage(slug, {
+    type: 'feud:cue',
+    cue,
     text,
     at: Date.now(),
   });
