@@ -1723,6 +1723,9 @@
         updateGuestCounters();
         if (!isEmbed && window.HolidayFeudStage) window.HolidayFeudStage.refreshCast();
       }
+      if (data.feud && !isEmbed && window.HolidayFeudStage) {
+        window.HolidayFeudStage.onSync(data.feud);
+      }
     } catch (_) {}
   }
 
@@ -1826,6 +1829,7 @@
       appState.characters.push(msg.character);
       renderCharacter(msg.character, { isNew: true });
       updateGuestCounters();
+      if (!isEmbed && window.HolidayFeudStage) window.HolidayFeudStage.refreshCast();
       return;
     }
 
@@ -1868,6 +1872,7 @@
       appState.characters = appState.characters.filter((c) => c.id !== msg.id);
       removeCharacterDom(msg.id);
       updateGuestCounters();
+      if (!isEmbed && window.HolidayFeudStage) window.HolidayFeudStage.refreshCast();
       return;
     }
 

@@ -411,8 +411,10 @@ window.HolidayFeudStage = (function () {
     els.t2Card.classList.toggle('is-turn', activeTeamId === t2.id);
     els.t1Name.textContent = `${t1.emoji} ${t1.name}`;
     els.t2Name.textContent = `${t2.name} ${t2.emoji}`;
-    els.t1Sub.textContent = `${t1.members.length}/${maxTeam} players`;
-    els.t2Sub.textContent = `${t2.members.length}/${maxTeam} players`;
+    const t1Names = (t1.members || []).map((m) => m.name.split(/\s+/)[0]).join(', ');
+    const t2Names = (t2.members || []).map((m) => m.name.split(/\s+/)[0]).join(', ');
+    els.t1Sub.textContent = t1Names ? `${t1.members.length}/${maxTeam}: ${t1Names}` : `0/${maxTeam} players`;
+    els.t2Sub.textContent = t2Names ? `${t2.members.length}/${maxTeam}: ${t2Names}` : `0/${maxTeam} players`;
     els.t1Score.textContent = String(t1.score);
     els.t2Score.textContent = String(t2.score);
 
@@ -1307,6 +1309,19 @@ window.HolidayFeudStage = (function () {
     updateMusicButton();
     updateVoiceButton();
     wireControls();
+
+    // Bulletproof 3s fallback sync while Feud is open (in case WebSocket ever hiccups during AirPlay!)
+    setInterval(async () => {
+      if (!state?.active) return;
+      try {
+        const res = await fetch(`/api/feud?village=${encodeURIComponent(ctx.villageSlug)}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.feud && data.feud.updatedAt !== state.updatedAt) {
+          onSync(data.feud);
+        }
+      } catch (_) {}
+    }, 3000);
   }
 
   function refreshCast() {

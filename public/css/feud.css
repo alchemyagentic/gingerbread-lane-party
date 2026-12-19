@@ -1260,8 +1260,13 @@
 
 /* Responsive adjustments for smaller viewports / embeds */
 @media (max-width: 900px) {
-  .feud-podium-cast { display: none; }
-  .feud-board-frame { width: 94%; top: 2%; padding: 10px 12px; }
+  .feud-board-frame { width: 64%; top: 2%; padding: 10px 12px; }
   .feud-team-card { padding: 6px 10px; }
   .feud-tv-guess-input { width: 120px; }
+  .feud-qr-copy { display: none; }
+}
+
+@media (max-width: 680px) {
+  .feud-podium-cast { display: none; }
+  .feud-board-frame { width: 94%; }
 }

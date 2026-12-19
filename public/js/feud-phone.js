@@ -709,9 +709,53 @@ window.HolidayFeudPhone = (function () {
     }
 
     if (feudState.phase === 'lobby') {
+      const maxTeam = feudState.maxTeamSize || 5;
+      const allChars = ctx.getAllChars() || [];
+      const t1Ids = new Set((t1.members || []).map((m) => m.charId));
+      const t2Ids = new Set((t2.members || []).map((m) => m.charId));
+      const t1Names = (t1.members || []).map((m) => m.name.split(/\s+/)[0]).join(', ');
+      const t2Names = (t2.members || []).map((m) => m.name.split(/\s+/)[0]).join(', ');
       out += `
         <div class="fp-card">
-          <div style="font-weight:800;margin-bottom:8px;color:var(--holly-red-dark)">Host Setup Controls (Max ${feudState.maxTeamSize || 5}/team)</div>
+          <div style="font-weight:900;font-size:14px;color:var(--holly-red-dark);margin-bottom:4px">🎤 You’re the Host! Next Steps:</div>
+          <div style="font-size:12px;color:var(--ink-soft);margin-bottom:10px;line-height:1.35">
+            <strong>1.</strong> Assign 1+ player to BOTH teams below (or let them join on phones).<br/>
+            <strong>2.</strong> Tap <strong>🎬 Start Round 1 Face-Off!</strong> — your secret answer cue card appears here automatically!
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;font-size:11.5px">
+            <div style="padding:7px 8px;border-radius:10px;background:#fff1ef;border:1.5px solid #e5a09c">
+              <strong style="color:var(--holly-red-dark)">${t1.emoji} ${esc(t1.name)} (${t1.members.length}/${maxTeam})</strong>
+              <div style="color:var(--ink-soft);margin-top:2px">${t1Names ? esc(t1Names) : 'Empty — tap 🎄 below!'}</div>
+            </div>
+            <div style="padding:7px 8px;border-radius:10px;background:#eef9f2;border:1.5px solid #96d1b0">
+              <strong style="color:var(--pine-dark)">${t2.emoji} ${esc(t2.name)} (${t2.members.length}/${maxTeam})</strong>
+              <div style="color:var(--ink-soft);margin-top:2px">${t2Names ? esc(t2Names) : 'Empty — tap 🎸 below!'}</div>
+            </div>
+          </div>
+
+          ${
+            allChars.length
+              ? `<div style="margin-bottom:10px;padding:7px;border-radius:12px;background:#fff8e6;border:1.5px solid var(--brass-gold)">
+                   <div style="font-size:11.5px;font-weight:800;color:var(--pine-dark);margin-bottom:5px">👥 Tap ${t1.emoji} or ${t2.emoji} to put players on teams:</div>
+                   <div style="display:flex;flex-wrap:wrap;gap:5px">
+                     ${allChars
+                       .map((c) => {
+                         const on1 = t1Ids.has(c.id);
+                         const on2 = t2Ids.has(c.id);
+                         return `
+                           <span style="display:inline-flex;align-items:center;gap:4px;padding:3px 6px;border-radius:999px;background:${on1 ? '#ffd8d4' : on2 ? '#d4f3e0' : '#fff'};border:1.5px solid ${on1 ? '#c0392b' : on2 ? '#1e7e4f' : '#d5c29c'};font-size:11.5px;font-weight:700">
+                             <span>${esc(c.name.split(/\s+/)[0])}</span>
+                             <button type="button" data-fh-pick-char="${esc(c.id)}" data-fh-pick-team="team-1" style="border:none;border-radius:999px;padding:2px 6px;cursor:pointer;background:${on1 ? '#c0392b' : '#f1e5cc'};color:${on1 ? '#fff' : '#222'};font-size:11px">${t1.emoji}</button>
+                             <button type="button" data-fh-pick-char="${esc(c.id)}" data-fh-pick-team="team-2" style="border:none;border-radius:999px;padding:2px 6px;cursor:pointer;background:${on2 ? '#1e7e4f' : '#f1e5cc'};color:${on2 ? '#fff' : '#222'};font-size:11px">${t2.emoji}</button>
+                           </span>`;
+                       })
+                       .join('')}
+                   </div>
+                 </div>`
+              : ''
+          }
+
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px">
             <input id="fh-rename-t1" class="field-input" style="font-size:12.5px;padding:7px 9px" maxlength="22" value="${esc(t1.name)}" placeholder="Team 1 Name" />
             <input id="fh-rename-t2" class="field-input" style="font-size:12.5px;padding:7px 9px" maxlength="22" value="${esc(t2.name)}" placeholder="Team 2 Name" />
@@ -724,7 +768,7 @@ window.HolidayFeudPhone = (function () {
             <button id="fh-clear-teams" type="button" class="btn-festive btn-cream" style="font-size:12.5px">🧹 Clear Teams</button>
           </div>
           <button id="fh-mode-toggle" type="button" class="btn-festive btn-cream" style="width:100%;margin-bottom:8px;font-size:12.5px">
-            Mode: ${feudState.judgeMode === 'host' ? '🎤 Manual MC' : '🤖 Auto-Judge'}
+            Mode: ${feudState.judgeMode === 'host' ? '🎤 Manual MC (You Flip Answers)' : '🤖 Auto-Judge'}
           </button>
           <button id="fh-start" type="button" class="btn-festive btn-brass" style="width:100%;padding:13px;${t1.members.length && t2.members.length ? '' : 'opacity:0.55'}"${t1.members.length && t2.members.length ? '' : ' disabled'}>
             ${t1.members.length && t2.members.length ? '🎬 Start Round 1 Face-Off!' : '👥 Add 1+ Player to Both Teams First'}
@@ -1144,6 +1188,25 @@ window.HolidayFeudPhone = (function () {
     if (fhDraft) fhDraft.onclick = () => api('auto-draft').catch(() => {});
     const fhClear = document.getElementById('fh-clear-teams');
     if (fhClear) fhClear.onclick = () => api('clear-teams').catch(() => {});
+    document.querySelectorAll('[data-fh-pick-char]').forEach((btn) => {
+      btn.onclick = async () => {
+        const charId = btn.dataset.fhPickChar;
+        const teamId = btn.dataset.fhPickTeam;
+        const team = feudState.teams.find((t) => t.id === teamId);
+        const alreadyOn = Boolean(team?.members?.some((m) => m.charId === charId));
+        try {
+          if (alreadyOn) {
+            await api('leave-team', { charId });
+          } else {
+            await api('join-team', { teamId, charId });
+          }
+          setStatus('');
+        } catch (err) {
+          playPhoneSfx('feud-duplicate');
+          setStatus(err.message, true);
+        }
+      };
+    });
     const fhStart = document.getElementById('fh-start');
     if (fhStart) {
       fhStart.onclick = () => {
