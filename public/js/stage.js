@@ -678,11 +678,29 @@
       if (!isInterior && targetDist !== activeDistrict) goToDistrict(targetDist, { quiet: true });
       spawnSparkleBurst(worldXToViewportPercent(char.x), char.y - 12, 30);
       window.HolidayAudio.playArrival();
-      window.HolidayAudio.playAnnouncement(
-        char.subjectType === 'pet'
-          ? `Ho Ho Ho! Give a big North Pole Nashville welcome to ${char.name} the good pup!`
-          : `Ho Ho Ho! Welcome to ${appState?.partyTitle || 'Langtry and Friends'}, ${char.name}!`
-      );
+      const personIntros = [
+        (n, p) => `Ho Ho Ho! Stop the sleigh — ${n} just rolled into ${p}!`,
+        (n) => `Well howdy, ${n}! Santa just bumped you right to the top of the Nice List!`,
+        (n) => `Look out, North Pole Nashville! ${n} has officially entered the snowglobe!`,
+        (n) => `Ho Ho Ho! Hide the gingerbread cookies — ${n} just arrived looking festive!`,
+        (n) => `Strike up the Opry guitars, y’all! ${n} is in the house!`,
+        (n) => `Breaking news from Hoboken to the North Pole — ${n} just stole the whole spotlight!`,
+        (n) => `Ho Ho Ho! Frosty, move over — ${n} is here to run the snowball fight!`,
+        (n) => `Merry Christmas, ${n}! The elves spent extra overtime carving that smile!`,
+        (n) => `Hold onto your hot cocoa — ${n} just dropped straight out of the holiday sky!`,
+        (n) => `Ho Ho Ho! Give it up for ${n}, certified V.I.P. of tonight’s Christmas party!`,
+      ];
+      const petIntros = [
+        (n) => `Ho Ho Ho! Best pup alert! ${n} just trotted into North Pole Nashville — somebody grab the treats!`,
+        (n) => `Stop everything! ${n} is officially the cutest dog on Santa’s Nice List tonight!`,
+        (n) => `Who let the good dog out?! Welcome to the village, ${n}!`,
+        (n) => `Ho Ho Ho! Hide the gingerbread bones — ${n} just arrived ready to party!`,
+        (n) => `Give a big paw-some cheer for ${n}! Rudolph is already jealous!`,
+        (n) => `Woof! ${n} just landed in the snow and immediately demanded belly rubs!`,
+      ];
+      const pool = char.subjectType === 'pet' ? petIntros : personIntros;
+      const pickedLine = pool[Math.floor(Math.random() * pool.length)](char.name, appState?.partyTitle || 'Langtry and Friends');
+      window.HolidayAudio.playAnnouncement(pickedLine);
       showBanner(
         char.subjectType === 'pet'
           ? `🐾 Welcome ${char.name} the Good Pup to ${appState.partyTitle}! 🎄`

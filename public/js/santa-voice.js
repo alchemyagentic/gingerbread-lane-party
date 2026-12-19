@@ -310,6 +310,31 @@
     };
   }
 
+  const SANTA_OPENERS = [
+    'Ho Ho Ho! Hold everything — Blitzen just double-parked my sleigh on Washington Street in Hoboken! Who is talking to Santa?',
+    'Psst! Don’t tell Mrs. Claus I snuck into the Langtry party early for the snacks! Who’s stepping up to the mic?',
+    'Well howdy y’all! Santa just got off the North Pole Opry stage and my boots are still smoking — who wants a Nice List audit?',
+    'Ho Ho Ho! Somebody keep an eye on Franco and Rooney, I think they’re plotting a gingerbread cookie heist! Who am I talking to?',
+    'Emergency broadcast from the North Pole! Rudolph’s nose just set off the smoke alarm — quick, tell Santa who’s at the screen!',
+    'Ho Ho Ho! I’ve got my Nice List right here, and honestly, somebody in this room is on thin ice... step on up and plead your case!',
+    'Merry Christmas, y’all! Dasher just discovered Nashville hot chicken and now he refuses to fly — who wants to hang out with Santa?',
+    'Ho Ho Ho! The elves said this is the coolest Christmas party in town — prove it! Who’s standing in front of the monitor?',
+    'Breaking news from Gingerbread Lane! Frosty is challenging somebody in this room to a snowball showdown — who’s brave enough?',
+    'Ho Ho Ho! I can smell cookies from all the way at the North Pole! Tell Santa your name — and whether you brought snacks!',
+    'Howdy, Langtry and Friends! Santa’s got 30 seconds before Comet eats the tinsel — what holiday mischief should we start?',
+    'Ho Ho Ho! Turn on my camera if you dare — Santa’s ready to judge the ugly sweaters in this room with zero mercy and maximum love!',
+    'Jingle bells, y’all! I just flew in from Hoboken to Nashville and boy are my reindeer tired — who’s ready to talk to Santa?',
+    'Ho Ho Ho! Put down the eggnog and step up to the screen — Santa’s taking requests for snowstorms, dance jams, and Nice List bribes!',
+  ];
+  let lastOpenerIdx = -1;
+
+  function pickFreshSantaOpener() {
+    let idx = Math.floor(Math.random() * SANTA_OPENERS.length);
+    if (idx === lastOpenerIdx) idx = (idx + 1) % SANTA_OPENERS.length;
+    lastOpenerIdx = idx;
+    return SANTA_OPENERS[idx];
+  }
+
   async function start() {
     if (state !== 'idle') return;
     state = 'connecting';
@@ -339,8 +364,14 @@
       window.HolidayAudio?.duckMusic?.(true);
 
       const clientTools = buildClientTools();
+      const freshOpener = pickFreshSantaOpener();
       const callbacks = {
         clientTools,
+        overrides: {
+          agent: {
+            firstMessage: freshOpener,
+          },
+        },
         onConnect: () => {
           state = 'listening';
           resetIdleTimer();
