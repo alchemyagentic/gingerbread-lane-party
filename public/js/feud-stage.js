@@ -534,8 +534,8 @@ window.HolidayFeudStage = (function () {
       </div>
 
       <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap">
-        <button id="feud-btn-start" type="button" class="btn-festive btn-brass" style="padding:9px 26px;font-size:16px">
-          🎬 Start Holiday Feud!
+        <button id="feud-btn-start" type="button" class="btn-festive btn-brass" style="padding:9px 26px;font-size:15.5px;${t1.members.length && t2.members.length ? '' : 'opacity:0.55;cursor:not-allowed'}"${t1.members.length && t2.members.length ? '' : ' disabled'}>
+          ${t1.members.length && t2.members.length ? '🎬 Start Holiday Feud!' : '👥 Add 1+ Player to Both Teams to Start'}
         </button>
       </div>
 
@@ -611,13 +611,18 @@ window.HolidayFeudStage = (function () {
     };
     document.getElementById('feud-btn-draft').onclick = () => api('auto-draft').catch(() => {});
     document.getElementById('feud-btn-clear-teams').onclick = () => api('clear-teams').catch(() => {});
-    document.getElementById('feud-btn-start').onclick = () => {
+    document.getElementById('feud-btn-start').onclick = async () => {
       if (!musicManuallyStopped && window.HolidayAudio && !window.HolidayAudio.musicPlaying) {
         window.HolidayAudio.startMusic('feud-theme');
       }
       const team1Name = document.getElementById('feud-edit-t1')?.value.trim();
       const team2Name = document.getElementById('feud-edit-t2')?.value.trim();
-      api('start', { team1Name, team2Name }).catch(() => {});
+      try {
+        await api('start', { team1Name, team2Name });
+      } catch (err) {
+        if (window.HolidayAudio) window.HolidayAudio.playFeudDuplicate();
+        showCaption(`⚠️ ${err.message}`, { isAlert: true, ms: 3600 });
+      }
     };
   }
 
@@ -1035,6 +1040,7 @@ window.HolidayFeudStage = (function () {
     els.dockSkip.style.display = inRound || state.phase === 'round-end' ? 'inline-flex' : 'none';
     els.dockRevealAll.style.display = (inRound || state.phase === 'round-end') && !state.allRevealed ? 'inline-flex' : 'none';
     els.dockAiTopic.style.display = state.aiQuestionEnabled ? 'inline-flex' : 'none';
+    if (els.dockLobby) els.dockLobby.style.display = state.phase !== 'lobby' ? 'inline-flex' : 'none';
     updateMusicButton();
     updateVoiceButton();
   }

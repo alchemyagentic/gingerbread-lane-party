@@ -442,16 +442,17 @@ window.HolidayFeudPhone = (function () {
 
     // Lobby Waiting Screen
     if (feudState.phase === 'lobby') {
+      const teamsReady = t1.members.length > 0 && t2.members.length > 0;
       out += `
         <div class="fp-card" style="text-align:center">
           <div style="font-weight:800;font-size:15px;color:var(--holly-red-dark);margin-bottom:6px">
             ✨ Waiting in the Green Room!
           </div>
           <p style="margin:0 0 10px;font-size:13px;color:var(--ink-soft)">
-            Pick your team &amp; name it above (up to ${maxTeam} per side)! When everyone's ready, start Round 1 right from the TV or tap below!
+            Pick your team &amp; name it above (up to ${maxTeam} per side)! Once both teams have at least 1 player, hit Start!
           </p>
-          <button id="fp-player-start" type="button" class="btn-festive btn-brass" style="width:100%">
-            🎬 Start Round 1 Face-Off!
+          <button id="fp-player-start" type="button" class="btn-festive btn-brass" style="width:100%;${teamsReady ? '' : 'opacity:0.55'}"${teamsReady ? '' : ' disabled'}>
+            ${teamsReady ? '🎬 Start Round 1 Face-Off!' : '👥 Need 1+ Player on Both Teams'}
           </button>
         </div>
       `;
@@ -725,8 +726,8 @@ window.HolidayFeudPhone = (function () {
           <button id="fh-mode-toggle" type="button" class="btn-festive btn-cream" style="width:100%;margin-bottom:8px;font-size:12.5px">
             Mode: ${feudState.judgeMode === 'host' ? '🎤 Manual MC' : '🤖 Auto-Judge'}
           </button>
-          <button id="fh-start" type="button" class="btn-festive btn-brass" style="width:100%;padding:13px">
-            🎬 Start Round 1 Face-Off!
+          <button id="fh-start" type="button" class="btn-festive btn-brass" style="width:100%;padding:13px;${t1.members.length && t2.members.length ? '' : 'opacity:0.55'}"${t1.members.length && t2.members.length ? '' : ' disabled'}>
+            ${t1.members.length && t2.members.length ? '🎬 Start Round 1 Face-Off!' : '👥 Add 1+ Player to Both Teams First'}
           </button>
         </div>
       `;
