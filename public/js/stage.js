@@ -1199,6 +1199,10 @@
     dl.href = vidUrl;
     dl.style.display = 'inline-flex';
     dl.textContent = '⬇️ Download Video';
+    const animBtn = document.getElementById('premiere-animate-btn');
+    if (animBtn) animBtn.style.display = 'none';
+    const pStat = document.getElementById('premiere-status');
+    if (pStat) pStat.textContent = '';
 
     window.HolidayAudio.duckMusic(true);
     window.HolidayAudio.playArrival();
@@ -1210,47 +1214,185 @@
     }
   }
 
-  // Reveal AI Group Christmas Movie Poster on TV!
-  function openPosterReveal(poster) {
+  // Reveal AI Family / Group Scene (or 1080p Family Movie!) on TV!
+  let activePosterObj = null;
+  function openPosterReveal(poster, { showVideo = false } = {}) {
+    if (!poster) return;
+    activePosterObj = poster;
     if (premiereCloseTimer) clearTimeout(premiereCloseTimer);
-    document.getElementById('premiere-badge').textContent = '★ Official 1960s Holiday Special Poster ★';
-    document.getElementById('premiere-title').textContent = `${poster.title} — Starring ${poster.castNames.join(', ')}`;
     const frame = document.getElementById('premiere-frame');
-    frame.innerHTML = `<img src="${poster.url}" alt="${escapeHtml(poster.title)} Holiday Movie Poster" />`;
-
     const dl = document.getElementById('premiere-download');
-    dl.href = poster.url;
-    dl.style.display = 'inline-flex';
-    dl.textContent = '⬇️ Download Hi-Res Poster';
+    const animBtn = document.getElementById('premiere-animate-btn');
+    const statusEl = document.getElementById('premiere-status');
+    if (statusEl) statusEl.textContent = '';
+
+    const playVid = Boolean(showVideo && poster.videoUrl);
+    document.getElementById('premiere-badge').textContent = playVid
+      ? '🎬 1080p Family Christmas Movie Premiere 🎬'
+      : '★ 2K Family & Friends Holiday Scene ★';
+    document.getElementById('premiere-title').textContent = `${poster.title} — Starring ${(poster.castNames || []).join(', ')}`;
+
+    if (playVid) {
+      frame.innerHTML = '';
+      const vid = document.createElement('video');
+      vid.src = poster.videoUrl;
+      vid.autoplay = true;
+      vid.controls = true;
+      vid.playsInline = true;
+      vid.loop = true;
+      frame.appendChild(vid);
+      dl.href = poster.videoUrl;
+      dl.style.display = 'inline-flex';
+      dl.textContent = '⬇️ Download 1080p Family MP4';
+      if (animBtn) {
+        animBtn.style.display = 'inline-flex';
+        animBtn.disabled = false;
+        animBtn.textContent = '🖼️ View 2K Still Photo';
+        animBtn.onclick = () => openPosterReveal(poster, { showVideo: false });
+      }
+      window.HolidayAudio.duckMusic(true);
+    } else {
+      frame.innerHTML = `<img src="${poster.url}" alt="${escapeHtml(poster.title)} Family Holiday Scene" />`;
+      dl.href = poster.url;
+      dl.style.display = 'inline-flex';
+      dl.textContent = '⬇️ Download 2K Photo';
+      if (animBtn) {
+        animBtn.style.display = 'inline-flex';
+        animBtn.disabled = false;
+        if (poster.videoUrl) {
+          animBtn.textContent = '🎬 Play 1080p Family Movie!';
+          animBtn.onclick = () => openPosterReveal(poster, { showVideo: true });
+        } else {
+          animBtn.textContent = '🎬 Animate Into 1080p Movie (~40s)!';
+          animBtn.onclick = async () => {
+            animBtn.disabled = true;
+            animBtn.textContent = '🎬 Animating Family Movie (~40s)...';
+            if (statusEl) statusEl.textContent = '✨ MiniMax H3 Max is animating everyone together in 1080p HD with sound...';
+            try {
+              const res = await fetch(`/api/village/poster/${encodeURIComponent(poster.id)}/video?village=${encodeURIComponent(villageSlug)}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ village: villageSlug }),
+              });
+              const data = await res.json();
+              if (!res.ok) throw new Error(data.error || 'Could not animate Family Movie');
+              openPosterReveal(data.poster, { showVideo: true });
+            } catch (err) {
+              if (statusEl) statusEl.textContent = `⚠️ ${err.message}`;
+              animBtn.disabled = false;
+              animBtn.textContent = '🎬 Animate Into 1080p Movie (~40s)!';
+            }
+          };
+        }
+      }
+    }
 
     window.HolidayAudio.playArrival();
     openModal('modal-premiere');
   }
 
-  async function triggerAiGroupPoster() {
-    if (!(appState?.characters || []).length) {
-      showBanner('Add at least 1 character first to paint the Family Movie Poster!', 3200);
+  let famSelectedIds = new Set();
+  function openFamilyStudioModal() {
+    const chars = appState?.characters || [];
+    if (!chars.length) {
+      showBanner('Add at least 1 character first to create a Family Scene!', 3200);
       return;
     }
-    const btn = document.getElementById('btn-ai-poster');
-    btn.disabled = true;
-    btn.textContent = '🎨 Painting...';
-    showBanner('🎨 Nano Banana 3 is painting your 1960s Family Holiday Movie Poster (~15s)...', 8000);
-    try {
-      const res = await fetch(`/api/village/poster?village=${encodeURIComponent(villageSlug)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ village: villageSlug, districtIndex: activeDistrict }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not paint poster');
-      openPosterReveal(data.poster);
-    } catch (err) {
-      showBanner(`⚠️ ${err.message}`, 4000);
-    } finally {
-      btn.disabled = false;
-      btn.textContent = '🖼️ AI Poster';
+    const chipsEl = document.getElementById('fam-cast-chips');
+    const locEl = document.getElementById('fam-location');
+    const statusEl = document.getElementById('fam-status');
+    if (statusEl) statusEl.textContent = '';
+
+    // Pre-select up to 6 characters on first open (prioritizing Paul, Jayla, Franco, Rooney if present!)
+    if (!famSelectedIds.size) {
+      const validIds = new Set(chars.map((c) => c.id));
+      for (const c of chars.slice(0, 6)) {
+        if (validIds.has(c.id)) famSelectedIds.add(c.id);
+      }
     }
+    if (locEl && !isInterior && districts[activeDistrict]) {
+      const optVal = String(activeDistrict);
+      if ([...locEl.options].some((o) => o.value === optVal)) locEl.value = optVal;
+    } else if (locEl && isInterior) {
+      locEl.value = 'interior';
+    }
+
+    const renderChips = () => {
+      chipsEl.innerHTML = '';
+      for (const c of chars) {
+        const picked = famSelectedIds.has(c.id);
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `btn-festive ${picked ? 'btn-pine' : 'btn-cream'}`;
+        b.style.cssText = 'padding:5px 10px;font-size:12.5px';
+        b.textContent = `${picked ? '✓ ' : ''}${c.subjectType === 'pet' ? '🐾 ' : ''}${c.name}`;
+        b.onclick = () => {
+          if (famSelectedIds.has(c.id)) famSelectedIds.delete(c.id);
+          else if (famSelectedIds.size < 10) famSelectedIds.add(c.id);
+          renderChips();
+        };
+        chipsEl.appendChild(b);
+      }
+    };
+    renderChips();
+
+    document.getElementById('btn-fam-all').onclick = () => {
+      famSelectedIds = new Set(chars.slice(0, 10).map((c) => c.id));
+      renderChips();
+    };
+    document.getElementById('btn-fam-clear').onclick = () => {
+      famSelectedIds.clear();
+      renderChips();
+    };
+
+    document.querySelectorAll('.fam-preset-btn').forEach((pb) => {
+      pb.onclick = () => {
+        document.getElementById('fam-scene-prompt').value = pb.dataset.scene || '';
+      };
+    });
+
+    const createBtn = document.getElementById('btn-fam-create');
+    createBtn.disabled = false;
+    createBtn.onclick = async () => {
+      const ids = [...famSelectedIds];
+      if (!ids.length) {
+        statusEl.textContent = '⚠️ Tap at least 1 person or dog above first!';
+        return;
+      }
+      createBtn.disabled = true;
+      createBtn.textContent = '🎨 Painting 2K Family Scene (~15s)...';
+      statusEl.textContent = `✨ Nano Banana 3 is seamlessly painting ${ids.length} character(s) together in 2K...`;
+      try {
+        const res = await fetch(`/api/village/poster?village=${encodeURIComponent(villageSlug)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            village: villageSlug,
+            characterIds: ids,
+            districtIndex: document.getElementById('fam-location').value,
+            styleMode: document.getElementById('fam-style').value,
+            scenePrompt: document.getElementById('fam-scene-prompt').value.trim(),
+            title: document.getElementById('fam-title').value.trim(),
+            hideText: document.getElementById('fam-hide-text').checked,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not paint Family Scene');
+        closeModal('modal-family-studio');
+        openPosterReveal(data.poster, { showVideo: false });
+      } catch (err) {
+        statusEl.textContent = `⚠️ ${err.message}`;
+      } finally {
+        createBtn.disabled = false;
+        createBtn.textContent = '✨ Paint 2K Family Scene (~15s) — Then Animate to 1080p Movie!';
+      }
+    };
+
+    openModal('modal-family-studio');
+  }
+
+  function triggerAiGroupPoster() {
+    openFamilyStudioModal();
   }
 
   // =========================================================================
@@ -1820,7 +1962,15 @@
 
     if (msg.type === 'poster:created' && msg.poster) {
       appState = msg.state || appState;
-      if (!isEmbed) openPosterReveal(msg.poster);
+      if (!isEmbed) openPosterReveal(msg.poster, { showVideo: false });
+      return;
+    }
+
+    if (msg.type === 'poster:updated' && msg.poster) {
+      appState = msg.state || appState;
+      if (!isEmbed && msg.premiereVideo && msg.poster.videoUrl) {
+        openPosterReveal(msg.poster, { showVideo: true });
+      }
       return;
     }
 

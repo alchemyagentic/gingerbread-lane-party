@@ -1199,7 +1199,7 @@ app.post('/api/districts/expand', async (req, res) => {
 });
 
 /**
- * AI FAMILY CHRISTMAS MOVIE POSTER: Paint ALL village characters together in one 1960s Holiday Special poster!
+ * AI FAMILY & GROUP SCENE / CHRISTMAS MOVIE POSTER: Paint selected family/friends together in one seamless 2K scene!
  */
 app.post('/api/village/poster', async (req, res) => {
   const slug = resolveSlug(req);
@@ -1210,11 +1210,23 @@ app.post('/api/village/poster', async (req, res) => {
   try {
     const withSprites = village.characters.filter((c) => c.heroUrl);
     if (!withSprites.length) {
-      return res.status(400).json({ error: 'Add at least 1 sculpted character first before painting the Group Movie Poster!' });
+      return res.status(400).json({ error: 'Add at least 1 sculpted character first before creating a Family Scene!' });
+    }
+
+    const requestedIds = Array.isArray(req.body?.characterIds)
+      ? req.body.characterIds.map((id) => String(id))
+      : [];
+    let chosenChars = withSprites;
+    if (requestedIds.length) {
+      const byId = new Map(withSprites.map((c) => [c.id, c]));
+      chosenChars = requestedIds.map((id) => byId.get(id)).filter(Boolean);
+      if (!chosenChars.length) {
+        return res.status(400).json({ error: 'Pick at least 1 character from the village!' });
+      }
     }
 
     const characterEntries = [];
-    for (const c of withSprites.slice(0, 10)) {
+    for (const c of chosenChars.slice(0, 10)) {
       const p = path.join(uploads, path.basename(c.heroUrl));
       if (fs.existsSync(p)) characterEntries.push({ char: c, buffer: fs.readFileSync(p) });
     }
@@ -1222,21 +1234,40 @@ app.post('/api/village/poster', async (req, res) => {
       return res.status(400).json({ error: 'No character sprite files found on disk' });
     }
 
-    const districtIndex = Number(req.body?.districtIndex);
+    const rawDist = req.body?.districtIndex;
     const districts = catalog.getDistrictsForVillage(village);
-    const chosenDistrict = districts[districtIndex] || districts[1] || districts[0];
-    let backdropPath = path.join(__dirname, 'public', 'assets', 'scenes', 'nashville.jpg');
-    if (chosenDistrict.image.startsWith('/assets/')) {
+    let chosenDistrict = districts[Number(rawDist)] || districts[0];
+    let backdropPath = path.join(__dirname, 'public', 'assets', 'scenes', 'village.jpg');
+    let districtName = chosenDistrict?.name || 'Gingerbread Lane';
+
+    if (rawDist === 'interior') {
+      backdropPath = path.join(__dirname, 'public', 'assets', 'scenes', 'interior.jpg');
+      districtName = 'Cozy Gingerbread Hearth';
+    } else if (rawDist === 'alchemy') {
+      backdropPath = path.join(__dirname, 'public', 'assets', 'scenes', 'alchemy-workshop.jpg');
+      districtName = 'Alchemy Lakeside Workshop';
+    } else if (chosenDistrict?.image?.startsWith('/assets/')) {
       backdropPath = path.join(__dirname, 'public', chosenDistrict.image);
-    } else if (chosenDistrict.image.startsWith(`/media/${slug}/`)) {
+    } else if (chosenDistrict?.image?.startsWith(`/media/${slug}/`)) {
       backdropPath = path.join(uploads, path.basename(chosenDistrict.image));
     }
+
+    const scenePrompt = String(req.body?.scenePrompt || '').trim().slice(0, 220);
+    const customTitle = String(req.body?.title || '').trim().slice(0, 70);
+    const hideText = Boolean(req.body?.hideText);
+    const styleMode = ['match', 'alchemy', 'pixar', 'vintage'].includes(req.body?.styleMode)
+      ? req.body.styleMode
+      : 'match';
 
     const { jpgBuf } = await engine.forgeGroupPoster({
       partyTitle: village.partyTitle,
       partySubtitle: village.partySubtitle,
       characterEntries,
       backdropPath,
+      scenePrompt,
+      customTitle,
+      hideText,
+      styleMode,
     });
 
     const id = uuidv4().slice(0, 8);
@@ -1246,9 +1277,14 @@ app.post('/api/village/poster', async (req, res) => {
     const poster = {
       id,
       url: `${mediaPrefix}/${fname}`,
-      title: village.partyTitle,
+      title: customTitle || (hideText ? `${characterEntries.map((e) => e.char.name).slice(0, 3).join(', ')} Holiday Scene` : village.partyTitle),
+      scenePrompt,
+      styleMode,
+      castIds: characterEntries.map((e) => e.char.id),
       castNames: characterEntries.map((e) => e.char.name),
-      districtName: chosenDistrict.name,
+      districtName,
+      videoUrl: null,
+      videoStatus: 'none',
       createdAt: Date.now(),
     };
 
@@ -1258,7 +1294,53 @@ app.post('/api/village/poster', async (req, res) => {
     res.status(201).json({ poster });
   } catch (err) {
     console.error('Group poster error:', err);
-    res.status(500).json({ error: err.message || 'Could not paint Group Movie Poster' });
+    res.status(500).json({ error: err.message || 'Could not paint Family Scene' });
+  }
+});
+
+/**
+ * ANIMATE ANY FAMILY GROUP SCENE INTO A 1080P FULL HD MOVIE WITH SOUND (MiniMax H3 Max!)
+ */
+app.post('/api/village/poster/:posterId/video', async (req, res) => {
+  const slug = resolveSlug(req);
+  const village = store.getVillage(slug);
+  const { uploads } = store.getVillageDir(slug);
+  const mediaPrefix = `/media/${slug}`;
+
+  try {
+    const poster = (village.posters || []).find((p) => p.id === req.params.posterId);
+    if (!poster) return res.status(404).json({ error: 'Family scene not found' });
+    if (poster.videoUrl && !req.body?.force) {
+      return res.json({ poster, cached: true });
+    }
+
+    const imgPath = path.join(uploads, path.basename(poster.url));
+    if (!fs.existsSync(imgPath)) {
+      return res.status(404).json({ error: 'Poster image file not found on disk' });
+    }
+
+    store.updatePoster(slug, poster.id, { videoStatus: 'generating' });
+    const posterBuffer = fs.readFileSync(imgPath);
+    const { mp4Buf } = await engine.forgeGroupVideo({
+      posterBuffer,
+      castNames: poster.castNames || [],
+      scenePrompt: String(req.body?.motionPrompt || poster.scenePrompt || '').trim().slice(0, 220),
+      districtName: poster.districtName || 'North Pole Nashville',
+    });
+
+    const vname = `group-movie-${poster.id}.mp4`;
+    fs.writeFileSync(path.join(uploads, vname), mp4Buf);
+    const updatedPoster = store.updatePoster(slug, poster.id, {
+      videoUrl: `${mediaPrefix}/${vname}`,
+      videoStatus: 'ready',
+    });
+    const updatedState = store.getVillage(slug);
+    broadcastToVillage(slug, { type: 'poster:updated', poster: updatedPoster, state: updatedState, premiereVideo: true });
+    res.json({ poster: updatedPoster });
+  } catch (err) {
+    store.updatePoster(slug, req.params.posterId, { videoStatus: 'error' });
+    console.error('Group movie error:', err);
+    res.status(500).json({ error: err.message || 'Could not animate Family Movie' });
   }
 });
 

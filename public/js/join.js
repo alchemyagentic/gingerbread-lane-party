@@ -133,13 +133,16 @@
       btn.classList.toggle('is-active', btn.dataset.tab === tab)
     );
 
-    if (tab === 'world' && !worldFrameLoaded) {
-      const embedSrc =
-        villageSlug === 'langtry-and-friends'
-          ? '/?embed=1'
-          : `/v/${encodeURIComponent(villageSlug)}?embed=1`;
-      document.getElementById('world-embed-frame').src = embedSrc;
-      worldFrameLoaded = true;
+    if (tab === 'world') {
+      if (window._renderJoinFamilyChips) window._renderJoinFamilyChips();
+      if (!worldFrameLoaded) {
+        const embedSrc =
+          villageSlug === 'langtry-and-friends'
+            ? '/?embed=1'
+            : `/v/${encodeURIComponent(villageSlug)}?embed=1`;
+        document.getElementById('world-embed-frame').src = embedSrc;
+        worldFrameLoaded = true;
+      }
     }
 
     if (tab === 'play') {
@@ -1563,6 +1566,150 @@
       });
     });
 
+    // 👨‍👩‍👧‍👦 Family & Group Photo + 1080p Movie Studio!
+    const joinFamSelected = new Set();
+    let lastJoinPoster = null;
+
+    function renderJoinFamilyChips() {
+      const box = document.getElementById('join-fam-chips');
+      if (!box) return;
+      if (!joinFamSelected.size && allCharacters.length) {
+        if (activeCharId && allCharacters.some((c) => c.id === activeCharId)) joinFamSelected.add(activeCharId);
+        for (const c of allCharacters) {
+          if (joinFamSelected.size >= 5) break;
+          joinFamSelected.add(c.id);
+        }
+      }
+      box.innerHTML = '';
+      for (const c of allCharacters) {
+        const picked = joinFamSelected.has(c.id);
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `btn-festive ${picked ? 'btn-pine' : 'btn-cream'}`;
+        b.style.cssText = 'padding:4px 9px;font-size:12px';
+        b.textContent = `${picked ? '✓ ' : ''}${c.subjectType === 'pet' ? '🐾 ' : ''}${c.name}`;
+        b.onclick = () => {
+          if (joinFamSelected.has(c.id)) joinFamSelected.delete(c.id);
+          else if (joinFamSelected.size < 10) joinFamSelected.add(c.id);
+          renderJoinFamilyChips();
+        };
+        box.appendChild(b);
+      }
+    }
+    window._renderJoinFamilyChips = renderJoinFamilyChips;
+
+    document.getElementById('btn-open-family-studio')?.addEventListener('click', () => {
+      switchTab('world');
+      renderJoinFamilyChips();
+      setTimeout(() => {
+        document.getElementById('join-family-studio')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 80);
+    });
+
+    document.getElementById('btn-join-fam-all')?.addEventListener('click', () => {
+      joinFamSelected.clear();
+      allCharacters.slice(0, 10).forEach((c) => joinFamSelected.add(c.id));
+      renderJoinFamilyChips();
+    });
+
+    document.getElementById('btn-join-fam-clear')?.addEventListener('click', () => {
+      joinFamSelected.clear();
+      renderJoinFamilyChips();
+    });
+
+    document.querySelectorAll('.join-fam-preset').forEach((pb) => {
+      pb.addEventListener('click', () => {
+        const inp = document.getElementById('join-fam-scene');
+        if (inp) inp.value = pb.dataset.scene || '';
+      });
+    });
+
+    document.getElementById('btn-join-fam-paint')?.addEventListener('click', async () => {
+      const ids = [...joinFamSelected];
+      if (!ids.length) {
+        showStatus('join-fam-status', 'Tap at least 1 person or dog above first!', true);
+        return;
+      }
+      const btn = document.getElementById('btn-join-fam-paint');
+      btn.disabled = true;
+      btn.textContent = '🎨 Painting 2K Group Photo (~15s)...';
+      showStatus('join-fam-status', `✨ Painting ${ids.length} character(s) together seamlessly in 2K...`);
+      try {
+        const res = await fetch(`/api/village/poster?village=${encodeURIComponent(villageSlug)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            village: villageSlug,
+            characterIds: ids,
+            districtIndex: document.getElementById('join-fam-loc')?.value || '0',
+            styleMode: document.getElementById('join-fam-style')?.value || 'match',
+            scenePrompt: document.getElementById('join-fam-scene')?.value.trim() || '',
+            title: document.getElementById('join-fam-title')?.value.trim() || '',
+            hideText: Boolean(document.getElementById('join-fam-notext')?.checked),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not create group photo');
+        lastJoinPoster = data.poster;
+        const wrap = document.getElementById('join-fam-result');
+        const img = document.getElementById('join-fam-img');
+        const vid = document.getElementById('join-fam-vid');
+        const linkImg = document.getElementById('link-join-fam-img');
+        const linkVid = document.getElementById('link-join-fam-vid');
+        const animBtn = document.getElementById('btn-join-fam-animate');
+        if (wrap) wrap.style.display = 'block';
+        if (img) img.src = data.poster.url;
+        if (vid) { vid.style.display = 'none'; vid.src = ''; }
+        if (linkImg) linkImg.href = data.poster.url;
+        if (linkVid) linkVid.style.display = 'none';
+        if (animBtn) {
+          animBtn.disabled = false;
+          animBtn.textContent = '🎬 Animate Into 1080p Movie (~40s)!';
+        }
+        showStatus('join-fam-status', '🎉 2K Group Photo ready & revealed on the Big TV! Tap Animate below to turn it into a 1080p movie!');
+      } catch (err) {
+        showStatus('join-fam-status', err.message || 'Could not create group photo', true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '✨ Create 2K Group Photo (~15s)';
+      }
+    });
+
+    document.getElementById('btn-join-fam-animate')?.addEventListener('click', async () => {
+      if (!lastJoinPoster) return;
+      const btn = document.getElementById('btn-join-fam-animate');
+      btn.disabled = true;
+      btn.textContent = '🎬 Animating 1080p Movie (~40s)...';
+      showStatus('join-fam-status', '🎬 MiniMax H3 Max is animating everyone together in 1080p HD with sound...');
+      try {
+        const res = await fetch(`/api/village/poster/${encodeURIComponent(lastJoinPoster.id)}/video?village=${encodeURIComponent(villageSlug)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ village: villageSlug }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not animate 1080p movie');
+        lastJoinPoster = data.poster;
+        const vid = document.getElementById('join-fam-vid');
+        const linkVid = document.getElementById('link-join-fam-vid');
+        if (vid && data.poster.videoUrl) {
+          vid.src = data.poster.videoUrl;
+          vid.style.display = 'block';
+          vid.play().catch(() => {});
+        }
+        if (linkVid && data.poster.videoUrl) {
+          linkVid.href = data.poster.videoUrl;
+          linkVid.style.display = 'inline-flex';
+        }
+        btn.textContent = '✅ 1080p Family Movie Ready!';
+        showStatus('join-fam-status', '🎉 1080p Family Movie ready & premiering on the Big TV — saved in Keepsakes!');
+      } catch (err) {
+        showStatus('join-fam-status', err.message || 'Could not animate movie', true);
+        btn.disabled = false;
+        btn.textContent = '🎬 Animate Into 1080p Movie (~40s)!';
+      }
+    });
+
     document.getElementById('btn-new-family').addEventListener('click', async () => {
       const name = document.getElementById('new-family-name').value.trim();
       if (!name) return;
@@ -1594,6 +1741,7 @@
       villageSlug === 'langtry-and-friends' ? '/keepsake' : `/v/${encodeURIComponent(villageSlug)}/keepsake`;
 
     renderStudioPickers();
+    if (window._renderJoinFamilyChips) window._renderJoinFamilyChips();
 
     const urlCharId = new URLSearchParams(location.search).get('char');
     const urlChar = urlCharId ? allCharacters.find((c) => c.id === urlCharId) : null;

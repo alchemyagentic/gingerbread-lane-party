@@ -133,7 +133,7 @@
         <button id="btn-opry-jam" class="dock-btn" type="button">🎸 Opry Jam</button>
         <button id="btn-snowball" class="dock-btn" type="button">❄️ Snowballs</button>
         <button id="btn-music" class="dock-btn" type="button">🎵 Music</button>
-        <button id="btn-ai-poster" class="dock-btn" type="button">🖼️ AI Poster</button>
+        <button id="btn-ai-poster" class="dock-btn" type="button" title="Make Family & Group Photos + 1080p Movies Together!">👨‍👩‍👧‍👦 Family Art</button>
         <a id="link-add-kid" href="/join" target="_blank" class="dock-btn">✨ Studio</a>
         <button id="btn-host" class="dock-btn" type="button" aria-label="Host Settings">⚙️ Host</button>
       </nav>
@@ -276,9 +276,75 @@
         <h2 id="premiere-title">Now Premiering!</h2>
         <div id="premiere-frame" class="premiere-video-frame"></div>
         <div style="margin-top: 12px; display: flex; justify-content: center; gap: 8px; flex-wrap: wrap">
+          <button id="premiere-animate-btn" class="btn-festive btn-pine" type="button" style="display: none">🎬 Animate Into 1080p Movie (~40s)!</button>
           <a id="premiere-download" class="btn-festive btn-brass" download style="display: none">⬇️ Download Keepsake</a>
           <button class="btn-festive btn-cream" data-close="modal-premiere" type="button">Back to Village</button>
         </div>
+        <div id="premiere-status" style="margin-top: 8px; font-size: 13px; font-weight: 700; color: var(--pine-dark)"></div>
+      </div>
+    </div>
+
+    <!-- 👨‍👩‍👧‍👦 Family & Friends Group Photo + 1080p Movie Studio Modal -->
+    <div id="modal-family-studio" class="modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-label="Family and Group Scene Studio">
+      <div class="storybook-modal jukebox-modal">
+        <button class="modal-close" data-close="modal-family-studio" type="button" aria-label="Close">×</button>
+        <h2 style="margin-bottom: 4px">👨‍👩‍👧‍👦 Family &amp; Group Photo + Movie Studio</h2>
+        <p style="margin: 0 0 10px; font-size: 13px; color: var(--ink-soft)">
+          Pick exactly who you want together (wife, kids, dogs, friends!), paint one seamless 2K holiday scene, then animate everyone into a 1080p movie!
+        </p>
+
+        <div class="host-section">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px">
+            <h3 style="margin: 0">1. Who's in this scene? (Pick 1–10)</h3>
+            <div style="display: flex; gap: 6px">
+              <button id="btn-fam-all" class="btn-festive btn-cream" style="padding: 3px 9px; font-size: 11.5px" type="button">All</button>
+              <button id="btn-fam-clear" class="btn-festive btn-cream" style="padding: 3px 9px; font-size: 11.5px" type="button">Clear</button>
+            </div>
+          </div>
+          <div id="fam-cast-chips" style="display: flex; flex-wrap: wrap; gap: 6px"></div>
+        </div>
+
+        <div class="host-section">
+          <h3>2. Location &amp; Vibe</h3>
+          <div class="host-row" style="margin-bottom: 7px">
+            <select id="fam-location" class="host-input" style="flex: 1">
+              <option value="0">🏠 Gingerbread Lane (Snowy Village)</option>
+              <option value="1">🎸 North Pole Opry Square (Nashville)</option>
+              <option value="2">🦌 Starlight Reindeer Barn</option>
+              <option value="3">🗽 Christmas in Hoboken, NJ</option>
+              <option value="interior">🔥 Cozy Gingerbread Fireside Hearth</option>
+              <option value="alchemy">🧪 Alchemy Lakeside Artisan Workshop</option>
+            </select>
+            <select id="fam-style" class="host-input" style="flex: 1">
+              <option value="match">✨ Match Everyone's Look</option>
+              <option value="alchemy">🧪 All Alchemy 1:12 Artisan</option>
+              <option value="pixar">🎬 All Pixar 3D Movie</option>
+              <option value="vintage">🎄 All 1960s Classic Special</option>
+            </select>
+          </div>
+          <div id="fam-scene-presets" style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 7px">
+            <button type="button" class="btn-festive btn-cream fam-preset-btn" style="padding: 4px 10px; font-size: 12px" data-scene="Warm joyful family Christmas card portrait hugging and smiling together in gently falling snow with any dogs sitting adorably in front">📸 Christmas Card</button>
+            <button type="button" class="btn-festive btn-cream fam-preset-btn" style="padding: 4px 10px; font-size: 12px" data-scene="Epic laughing snowball fight together in the snowy lane with flying snowballs, giggles, and dogs bounding playfully in the snow">❄️ Snowball Fight</button>
+            <button type="button" class="btn-festive btn-cream fam-preset-btn" style="padding: 4px 10px; font-size: 12px" data-scene="Performing a joyful Nashville holiday concert together on stage with acoustic guitars, tambourines, and dogs howling along happily">🎸 Opry Family Band</button>
+            <button type="button" class="btn-festive btn-cream fam-preset-btn" style="padding: 4px 10px; font-size: 12px" data-scene="Cozy fireside holiday celebration holding steaming mugs of hot cocoa and gingerbread cookies by the glowing Christmas tree">🔥 Fireside Cocoa</button>
+          </div>
+          <input id="fam-scene-prompt" class="host-input" style="width: 100%; box-sizing: border-box" maxlength="220" placeholder="Or type ANY custom scene (e.g. hugging in front of the tree, opening gifts...)" />
+        </div>
+
+        <div class="host-section">
+          <h3>3. Optional Card Title</h3>
+          <div class="host-row" style="align-items: center">
+            <input id="fam-title" class="host-input" style="flex: 1" maxlength="70" placeholder="e.g. Merry Christmas from The Langtrys! (optional)" />
+            <label style="display: flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 700; white-space: nowrap; cursor: pointer">
+              <input id="fam-hide-text" type="checkbox" checked /> Pure photo (no text)
+            </label>
+          </div>
+        </div>
+
+        <button id="btn-fam-create" class="btn-festive btn-brass" style="width: 100%; padding: 12px; font-size: 15px" type="button">
+          ✨ Paint 2K Family Scene (~15s) — Then Animate to 1080p Movie!
+        </button>
+        <div id="fam-status" style="margin-top: 8px; font-size: 13px; font-weight: 700; color: var(--pine-dark)"></div>
       </div>
     </div>
 
@@ -401,6 +467,6 @@
     <script src="/js/puppet.js?v=5"></script>
     <script src="/js/feud-stage.js?v=10"></script>
     <script src="/js/santa-voice.js?v=2"></script>
-    <script src="/js/stage.js?v=18"></script>
+    <script src="/js/stage.js?v=19"></script>
   </body>
 </html>
