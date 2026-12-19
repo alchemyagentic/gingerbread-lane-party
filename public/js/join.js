@@ -1774,6 +1774,12 @@
     const wantedTab = new URLSearchParams(location.search).get('tab');
     if (wantedTab === 'feud') {
       switchTab('feud');
+    } else if (wantedTab === 'world') {
+      switchTab('world');
+      if (window._renderJoinFamilyChips) window._renderJoinFamilyChips();
+      setTimeout(() => {
+        document.getElementById('join-family-studio')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 150);
     } else if (activeCharId) {
       switchTab('play');
     } else {

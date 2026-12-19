@@ -134,9 +134,11 @@ app.get('/v/:slug', (_req, res) => res.sendFile(path.join(__dirname, 'public', '
 app.get('/v/:slug/feud', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 app.get('/v/:slug/join', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'join.html')));
 app.get('/v/:slug/keepsake', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'keepsake.html')));
+app.get('/v/:slug/book', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'keepsake.html')));
 app.get('/feud', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 app.get('/join', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'join.html')));
 app.get('/keepsake', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'keepsake.html')));
+app.get('/book', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'keepsake.html')));
 
 // Multi-Family Villages API
 app.get('/api/villages', (_req, res) => {
@@ -940,7 +942,8 @@ app.get('/api/village/export', (req, res) => {
         createdAt: c.createdAt,
       };
     }),
-    posters: (village.posters || []).map((p) => ({ ...p, url: abs(p.url) })),
+    posters: (village.posters || []).map((p) => ({ ...p, url: abs(p.url), videoUrl: abs(p.videoUrl) })),
+    memories: (village.memories || []).map((m) => ({ ...m, url: abs(m.url) })),
     customDistricts: (village.customDistricts || []).map((d) => ({ ...d, image: abs(d.image) })),
     feudWinners: village.feudWinners || [],
     feudStats: village.feudStats || null,
@@ -1342,6 +1345,108 @@ app.post('/api/village/poster/:posterId/video', async (req, res) => {
     console.error('Group movie error:', err);
     res.status(500).json({ error: err.message || 'Could not animate Family Movie' });
   }
+});
+
+// =========================================================================
+// PARTY PICTURE BOOK: Upload & Share Real Party Photos + Downloaded Videos!
+// =========================================================================
+const memoryUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 80 * 1024 * 1024, files: 12 },
+});
+
+app.post('/api/village/memories', memoryUpload.array('files', 12), async (req, res) => {
+  const slug = resolveSlug(req);
+  const { uploads } = store.getVillageDir(slug);
+  const mediaPrefix = `/media/${slug}`;
+
+  try {
+    const files = req.files || [];
+    if (!files.length) {
+      return res.status(400).json({ error: 'Choose at least one photo or video to add to the Party Book!' });
+    }
+
+    const caption = String(req.body?.caption || '').trim().slice(0, 140);
+    const author = String(req.body?.author || 'Party Guest').trim().slice(0, 40) || 'Party Guest';
+    const created = [];
+
+    for (const file of files) {
+      const mime = String(file.mimetype || '').toLowerCase();
+      const origExt = path.extname(file.originalname || '').toLowerCase();
+      const isVideo =
+        mime.startsWith('video/') || ['.mp4', '.mov', '.webm', '.m4v'].includes(origExt);
+      const isImage =
+        mime.startsWith('image/') || ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic'].includes(origExt);
+      if (!isVideo && !isImage) continue;
+
+      const id = uuidv4().slice(0, 10);
+      let fname;
+      let kind;
+
+      if (isVideo) {
+        const ext = ['.mp4', '.mov', '.webm', '.m4v'].includes(origExt) ? origExt : '.mp4';
+        fname = `memory-${id}${ext}`;
+        fs.writeFileSync(path.join(uploads, fname), file.buffer);
+        kind = 'video';
+      } else {
+        try {
+          const cleanJpg = await sharp(file.buffer)
+            .rotate()
+            .resize({ width: 2400, height: 2400, fit: 'inside', withoutEnlargement: true })
+            .jpeg({ quality: 92, mozjpeg: true })
+            .toBuffer();
+          fname = `memory-${id}.jpg`;
+          fs.writeFileSync(path.join(uploads, fname), cleanJpg);
+        } catch (_) {
+          const ext = ['.jpg', '.jpeg', '.png', '.webp', '.gif'].includes(origExt) ? origExt : '.jpg';
+          fname = `memory-${id}${ext}`;
+          fs.writeFileSync(path.join(uploads, fname), file.buffer);
+        }
+        kind = 'image';
+      }
+
+      const mem = {
+        id,
+        kind,
+        url: `${mediaPrefix}/${fname}`,
+        caption: caption || (files.length === 1 ? path.basename(file.originalname || '', origExt).replace(/[_-]+/g, ' ').slice(0, 90) : ''),
+        author,
+        createdAt: Date.now(),
+      };
+      store.addMemory(slug, mem);
+      created.push(mem);
+    }
+
+    if (!created.length) {
+      return res.status(400).json({ error: 'Please upload standard photos (JPG/PNG/WebP) or videos (MP4/MOV/WebM).' });
+    }
+
+    const updatedState = store.getVillage(slug);
+    broadcastToVillage(slug, { type: 'memory:added', memories: created, state: updatedState });
+    res.status(201).json({ memories: created });
+  } catch (err) {
+    console.error('Memory upload error:', err);
+    res.status(500).json({ error: err.message || 'Could not upload party memory' });
+  }
+});
+
+app.delete('/api/village/memories/:id', (req, res) => {
+  const slug = resolveSlug(req);
+  const removed = store.removeMemory(slug, req.params.id);
+  if (!removed) return res.status(404).json({ error: 'Memory not found' });
+  try {
+    if (removed.url) {
+      const { uploads } = store.getVillageDir(slug);
+      const fname = path.basename(String(removed.url));
+      const fullPath = path.join(uploads, fname);
+      if (fname.startsWith('memory-') && fs.existsSync(fullPath)) {
+        fs.unlinkSync(fullPath);
+      }
+    }
+  } catch (_) {}
+  const updatedState = store.getVillage(slug);
+  broadcastToVillage(slug, { type: 'memory:removed', id: req.params.id, state: updatedState });
+  res.json({ ok: true });
 });
 
 // Update position, zone, name, scale
