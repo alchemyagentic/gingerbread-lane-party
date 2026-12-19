@@ -13,6 +13,10 @@ class HolidayAudio {
     this.musicEl = null;
     this.fadeInterval = null;
     this.announcerEl = null;
+    this.feudVoiceEl = null;
+    this.feudVoiceAbort = null;
+    this.feudVoiceCache = new Map();
+    this.musicListeners = new Set();
 
     this.tracks = {
       'vintage-1964': {
@@ -27,6 +31,14 @@ class HolidayAudio {
         url: '/assets/audio/music/hoboken-cozy.mp3',
         label: 'Hoboken Cozy Jazz',
       },
+      'feud-theme': {
+        url: '/assets/audio/music/feud-theme.mp3',
+        label: 'Holiday Feud Theme',
+      },
+      'feud-fast-money': {
+        url: '/assets/audio/music/feud-fast-money.mp3',
+        label: 'Fast Money Countdown',
+      },
     };
 
     this.sfxUrls = {
@@ -38,6 +50,15 @@ class HolidayAudio {
       opry: '/assets/audio/sfx/opry-jam.mp3',
       door: '/assets/audio/sfx/door-knock.mp3',
       tree: '/assets/audio/sfx/tree-sparkle.mp3',
+      feudDing: '/assets/audio/sfx/feud-ding.mp3',
+      feudTopAnswer: '/assets/audio/sfx/feud-top-answer.mp3',
+      feudStrike: '/assets/audio/sfx/feud-strike.mp3',
+      feudBuzz: '/assets/audio/sfx/feud-buzz.mp3',
+      feudDuplicate: '/assets/audio/sfx/feud-duplicate.mp3',
+      feudRoundWin: '/assets/audio/sfx/feud-round-win.mp3',
+      feudVictory: '/assets/audio/sfx/feud-victory.mp3',
+      feudApplause: '/assets/audio/sfx/feud-applause.mp3',
+      feudTick: '/assets/audio/sfx/feud-tick.mp3',
     };
 
     this.sfxCache = {};
@@ -200,9 +221,21 @@ class HolidayAudio {
   }
 
   trackKeyForDistrict(districtId) {
+    if (districtId === 'feud' || districtId === 'feud-theme') return 'feud-theme';
+    if (districtId === 'feud-fast-money') return 'feud-fast-money';
     if (districtId === 'nashville') return 'nashville-christmas';
     if (districtId === 'hoboken') return 'hoboken-cozy';
     return 'vintage-1964';
+  }
+
+  onMusicChange(listener) {
+    if (typeof listener === 'function') this.musicListeners.add(listener);
+  }
+
+  notifyMusicState() {
+    for (const fn of this.musicListeners) {
+      try { fn(this.musicPlaying, this.currentTrackKey); } catch (_) {}
+    }
   }
 
   targetMusicVolume() {
@@ -225,7 +258,7 @@ class HolidayAudio {
   duckMusic(shouldDuck) {
     this.ducked = Boolean(shouldDuck);
     if (this.musicEl && this.musicPlaying) {
-      this.fadeToVolume(this.musicEl, this.targetMusicVolume(), 380);
+      this.fadeToVolume(this.musicEl, this.targetMusicVolume(), 320);
     }
   }
 
@@ -233,7 +266,10 @@ class HolidayAudio {
     const nextKey = this.trackKeyForDistrict(districtId);
     if (nextKey === this.currentTrackKey) return;
     this.currentTrackKey = nextKey;
-    if (!this.musicPlaying || this.muted) return;
+    if (!this.musicPlaying || this.muted) {
+      this.notifyMusicState();
+      return;
+    }
 
     const oldEl = this.musicEl;
     const nextTrack = this.tracks[nextKey] || this.tracks['vintage-1964'];
@@ -245,15 +281,24 @@ class HolidayAudio {
     nextEl
       .play()
       .then(() => {
-        this.fadeToVolume(nextEl, this.targetMusicVolume(), 900);
+        this.fadeToVolume(nextEl, this.targetMusicVolume(), 850);
         if (oldEl) {
-          this.fadeToVolume(oldEl, 0, 800);
+          this.fadeToVolume(oldEl, 0, 750);
           setTimeout(() => {
             try { oldEl.pause(); } catch (_) {}
-          }, 850);
+          }, 800);
         }
       })
       .catch(() => {});
+    this.notifyMusicState();
+  }
+
+  startMusic(districtId = null) {
+    if (this.musicPlaying) {
+      if (districtId) this.setDistrictTrack(districtId);
+      return true;
+    }
+    return this.toggleMusic(districtId);
   }
 
   toggleMusic(districtId = null) {
@@ -271,10 +316,12 @@ class HolidayAudio {
     el.volume = 0.02;
     this.musicEl = el;
     el.play()
-      .then(() => this.fadeToVolume(el, this.targetMusicVolume(), 700))
+      .then(() => this.fadeToVolume(el, this.targetMusicVolume(), 650))
       .catch(() => {
         this.musicPlaying = false;
+        this.notifyMusicState();
       });
+    this.notifyMusicState();
     return true;
   }
 
@@ -287,110 +334,206 @@ class HolidayAudio {
       } catch (_) {}
       this.musicEl = null;
     }
+    this.notifyMusicState();
   }
 
   // =========================================================================
-  // North Pole Holiday Feud Game Show Soundboard
+  // North Pole Holiday Feud — ElevenLabs Studio SFX v3 + Live AI Game Show Host!
   // =========================================================================
 
-  // Iconic bright "DING!" survey board flip chime
-  playFeudDing(isTopAnswer = false) {
-    this.playTone(987.77, 0.42, 0, 0.16, 'triangle');
-    this.playTone(1318.51, 0.55, 0.055, 0.18, 'triangle');
-    if (isTopAnswer) {
-      this.playTone(1567.98, 0.65, 0.11, 0.16, 'triangle');
-      this.playTone(1975.53, 0.75, 0.165, 0.14, 'sine');
-      this.playSleighBells(0.18, 0.45);
+  stopFeudVoice() {
+    if (this.feudVoiceAbort) {
+      try { this.feudVoiceAbort.abort(); } catch (_) {}
+      this.feudVoiceAbort = null;
+    }
+    if (this.feudVoiceEl) {
+      try {
+        this.feudVoiceEl.pause();
+        this.feudVoiceEl.currentTime = 0;
+      } catch (_) {}
+      this.feudVoiceEl = null;
+    }
+    this.duckMusic(false);
+  }
+
+  /**
+   * Speak a punchy Holiday Feud Host line via ElevenLabs TTS (independent of music toggle!),
+   * with automatic music ducking, in-memory Blob URL caching, and clean interrupt on newer lines.
+   */
+  async playFeudVoice(text, voiceKey = 'star', { onStart = null, onEnd = null } = {}) {
+    if (this.muted || !text) return;
+    const cleanText = String(text).trim().slice(0, 260);
+    if (!cleanText) return;
+
+    this.stopFeudVoice();
+
+    const cacheKey = `${voiceKey}:${cleanText}`;
+    const controller = new AbortController();
+    this.feudVoiceAbort = controller;
+
+    try {
+      let url = this.feudVoiceCache.get(cacheKey);
+      if (!url) {
+        const res = await fetch('/api/tts/announce', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({ text: cleanText, voiceKey }),
+        });
+        if (!res.ok) return;
+        const blob = await res.blob();
+        if (controller.signal.aborted) return;
+        url = URL.createObjectURL(blob);
+        if (this.feudVoiceCache.size >= 50) {
+          const oldest = this.feudVoiceCache.keys().next().value;
+          const oldUrl = this.feudVoiceCache.get(oldest);
+          if (oldUrl) URL.revokeObjectURL(oldUrl);
+          this.feudVoiceCache.delete(oldest);
+        }
+        this.feudVoiceCache.set(cacheKey, url);
+      }
+
+      if (controller.signal.aborted) return;
+      this.duckMusic(true);
+      const a = new Audio(url);
+      this.feudVoiceEl = a;
+      a.volume = 0.92;
+      let finished = false;
+      const done = () => {
+        if (finished) return;
+        finished = true;
+        if (this.feudVoiceEl === a) this.feudVoiceEl = null;
+        this.duckMusic(false);
+        if (onEnd) onEnd();
+      };
+      a.onended = done;
+      a.onerror = done;
+      if (onStart) onStart(cleanText);
+      await a.play().catch(done);
+    } catch (_) {
+      this.duckMusic(false);
+      if (onEnd) onEnd();
     }
   }
 
-  // Classic harsh game-show "BZZZT!" red-X strike horn
-  playFeudStrike() {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    const freqs = [116, 123, 174];
-    freqs.forEach((f) => {
-      const osc = ctx.createOscillator();
-      const filter = ctx.createBiquadFilter();
-      const gain = ctx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(f, now);
-      osc.frequency.linearRampToValueAtTime(f * 0.94, now + 0.52);
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(920, now);
-      gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.095, now + 0.02);
-      gain.gain.setValueAtTime(0.09, now + 0.42);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.56);
-      osc.connect(filter);
-      filter.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.58);
+  // Iconic bright "DING!" (or #1 Top Answer jackpot chime!) via ElevenLabs SFX v3
+  playFeudDing(isTopAnswer = false) {
+    const key = isTopAnswer ? 'feudTopAnswer' : 'feudDing';
+    this.playSfx(key, isTopAnswer ? 0.84 : 0.78, () => {
+      this.playTone(987.77, 0.42, 0, 0.16, 'triangle');
+      this.playTone(1318.51, 0.55, 0.055, 0.18, 'triangle');
+      if (isTopAnswer) {
+        this.playTone(1567.98, 0.65, 0.11, 0.16, 'triangle');
+        this.playTone(1975.53, 0.75, 0.165, 0.14, 'sine');
+      }
     });
   }
 
-  // Dramatic Face-Off buzzer slam!
+  // Classic harsh TV game-show "BZZZT!" red-X strike horn
+  playFeudStrike() {
+    this.playSfx('feudStrike', 0.84, () => {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      [116, 123, 174].forEach((f) => {
+        const osc = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(f, now);
+        osc.frequency.linearRampToValueAtTime(f * 0.94, now + 0.52);
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(920, now);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.095, now + 0.02);
+        gain.gain.setValueAtTime(0.09, now + 0.42);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.56);
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.58);
+      });
+    });
+  }
+
+  // Dramatic Face-Off podium buzzer slam!
   playFeudBuzz() {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    [587.33, 880, 1174.66].forEach((f, i) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = i === 0 ? 'square' : 'triangle';
-      osc.frequency.setValueAtTime(f, now);
-      gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(i === 0 ? 0.08 : 0.12, now + 0.01);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.45);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.48);
+    this.playSfx('feudBuzz', 0.84, () => {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      [587.33, 880, 1174.66].forEach((f, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = i === 0 ? 'square' : 'triangle';
+        osc.frequency.setValueAtTime(f, now);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(i === 0 ? 0.08 : 0.12, now + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.45);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.48);
+      });
     });
   }
 
   // Fast Money duplicate answer "UH-UH!" double-honk
   playFeudDuplicate() {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    [0, 0.2].forEach((offset, step) => {
-      const now = ctx.currentTime + offset;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(step === 0 ? 185 : 152, now);
-      gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.11, now + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.15);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.17);
+    this.playSfx('feudDuplicate', 0.84, () => {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      [0, 0.2].forEach((offset, step) => {
+        const now = ctx.currentTime + offset;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(step === 0 ? 185 : 152, now);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.11, now + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.15);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.17);
+      });
     });
   }
 
-  // Fast Money countdown clock tick
+  // Fast Money studio countdown clock tick
   playFeudTick(urgent = false) {
-    this.playTone(urgent ? 1046.5 : 740, 0.06, 0, urgent ? 0.1 : 0.06, 'sine');
+    this.playSfx('feudTick', urgent ? 0.65 : 0.42, () => {
+      this.playTone(urgent ? 1046.5 : 740, 0.06, 0, urgent ? 0.1 : 0.06, 'sine');
+    });
   }
 
-  // Steal / Board Cleared / Round Win brass fanfare!
+  // Warm 1960s studio audience applause & cheer burst!
+  playFeudApplause() {
+    this.playSfx('feudApplause', 0.66, () => {
+      this.playGiggleChime();
+    });
+  }
+
+  // Steal / Board Cleared / Round Win brass fanfare + crowd applause!
   playFeudRoundWin() {
-    const chord = [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98];
-    chord.forEach((n, i) => this.playTone(n, 0.52, i * 0.075, 0.13, 'triangle'));
-    this.playSleighBells(0.25, 0.85);
+    this.playSfx('feudRoundWin', 0.84, () => {
+      const chord = [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98];
+      chord.forEach((n, i) => this.playTone(n, 0.52, i * 0.075, 0.13, 'triangle'));
+      this.playSleighBells(0.25);
+    });
   }
 
   // Grand Championship Trophy Fanfare!
   playFeudVictory() {
-    const fanfare = [
-      [523.25, 0], [659.25, 0.1], [783.99, 0.2], [1046.5, 0.32],
-      [783.99, 0.48], [1046.5, 0.6], [1318.51, 0.72], [1567.98, 0.86],
-    ];
-    fanfare.forEach(([f, off]) => this.playTone(f, 0.65, off, 0.14, 'triangle'));
-    this.playSleighBells(0.35, 1.4);
+    this.playSfx('feudVictory', 0.88, () => {
+      const fanfare = [
+        [523.25, 0], [659.25, 0.1], [783.99, 0.2], [1046.5, 0.32],
+        [783.99, 0.48], [1046.5, 0.6], [1318.51, 0.72], [1567.98, 0.86],
+      ];
+      fanfare.forEach(([f, off]) => this.playTone(f, 0.65, off, 0.14, 'triangle'));
+      this.playSleighBells(0.35);
+    });
   }
 }
 

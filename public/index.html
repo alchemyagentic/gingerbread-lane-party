@@ -11,7 +11,7 @@
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>" />
     <link rel="stylesheet" href="/css/theme.css?v=5" />
     <link rel="stylesheet" href="/css/stage.css?v=7" />
-    <link rel="stylesheet" href="/css/feud.css?v=2" />
+    <link rel="stylesheet" href="/css/feud.css?v=4" />
     <script type="module" src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"></script>
   </head>
   <body class="stage-page">
@@ -173,20 +173,26 @@
         <!-- Giant Red Strike X Flash Overlay -->
         <div id="feud-strike-flash" class="feud-strike-flash" aria-hidden="true"></div>
 
+        <!-- Live ElevenLabs Game Show Host Subtitle / Toast Pill -->
+        <div id="feud-voice-caption" class="feud-voice-caption" role="status" aria-live="polite"></div>
+
         <!-- Bottom Sleek TV Host & Game Controls Dock -->
         <div class="feud-dock">
           <div class="feud-dock-inner">
-            <form id="feud-dock-guess-form" style="display:none;align-items:center;gap:5px">
-              <input id="feud-dock-guess-input" class="feud-tv-guess-input" type="text" placeholder="Type guess & press Enter..." autocomplete="off" />
-              <button type="submit" class="dock-btn dock-join">Survey Says!</button>
+            <form id="feud-dock-guess-form" style="display:none;align-items:center;gap:4px">
+              <input id="feud-dock-guess-input" class="feud-tv-guess-input" type="text" placeholder="Type guess..." autocomplete="off" />
+              <button type="submit" class="dock-btn dock-join">Survey!</button>
             </form>
-            <button id="feud-dock-strike" class="dock-btn" type="button" style="display:none;background:rgba(185,43,39,0.85)" title="Keyboard: X">❌ Strike (X)</button>
-            <button id="feud-dock-reset-buzz" class="dock-btn" type="button" style="display:none" title="Keyboard: R">🔔 Reset Buzzer</button>
-            <button id="feud-dock-reveal-all" class="dock-btn" type="button" style="display:none" title="Keyboard: A">👀 Reveal All</button>
-            <button id="feud-dock-skip" class="dock-btn" type="button" style="display:none">🔀 New Question</button>
-            <button id="feud-dock-ai-topic" class="dock-btn" type="button" style="display:none">✨ AI Custom Topic</button>
+            <button id="feud-dock-strike" class="dock-btn" type="button" style="display:none;background:rgba(185,43,39,0.85)" title="Keyboard: X">❌ Strike</button>
+            <button id="feud-dock-reset-buzz" class="dock-btn" type="button" style="display:none" title="Keyboard: R">🔔 Reset</button>
+            <button id="feud-dock-read-q" class="dock-btn" type="button" style="display:none" title="Read question aloud (Q)">🔊 Read Q</button>
+            <button id="feud-dock-reveal-all" class="dock-btn" type="button" style="display:none" title="Keyboard: A">👀 Reveal</button>
+            <button id="feud-dock-skip" class="dock-btn" type="button" style="display:none" title="Swap for a fresh question">🔀 Skip</button>
+            <button id="feud-dock-ai-topic" class="dock-btn" type="button" style="display:none">✨ AI Topic</button>
+            <button id="feud-dock-music" class="dock-btn" type="button" title="Toggle Holiday Feud Theme Music (M)">🎵 Music</button>
+            <button id="feud-dock-voice" class="dock-btn is-active" type="button" title="Cycle AI Game Show Host Voice (V)">🎙️ Opry Host</button>
             <button id="feud-dock-lobby" class="dock-btn" type="button">⚙️ Lobby</button>
-            <button id="feud-dock-qr" class="dock-btn" type="button">📱 Join QR</button>
+            <button id="feud-dock-qr" class="dock-btn" type="button">📱 QR</button>
             <button id="feud-dock-exit" class="dock-btn" type="button">🎄 Village</button>
           </div>
         </div>
@@ -331,10 +337,10 @@
       </div>
     </div>
 
-    <script src="/js/audio.js?v=7"></script>
+    <script src="/js/audio.js?v=8"></script>
     <script src="/js/puppet.js?v=5"></script>
-    <script src="/js/feud-stage.js?v=3"></script>
+    <script src="/js/feud-stage.js?v=5"></script>
     <script src="/js/santa-voice.js?v=1"></script>
-    <script src="/js/stage.js?v=10"></script>
+    <script src="/js/stage.js?v=11"></script>
   </body>
 </html>

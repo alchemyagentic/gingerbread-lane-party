@@ -8,19 +8,151 @@ window.HolidayFeudStage = (function () {
     openQrModal: () => {},
     spawnSparkles: () => {},
     getCharacters: () => [],
+    restoreVillageMusic: () => {},
+    isSantaLiveActive: () => false,
   };
+
+  const HOST_VOICES = [
+    { id: 'star', label: '🎙️ Opry Host', greet: "Howdy y'all! Welcome to North Pole Nashville Holiday Feud!" },
+    { id: 'santa', label: '🎅 Santa Host', greet: "Ho Ho Ho! Santa's on the mic for Holiday Feud!" },
+    { id: 'cowboy', label: '🤠 Cowboy Host', greet: "Yeehaw! Saddle up for North Pole Holiday Feud!" },
+    { id: 'off', label: '🔇 Voice Off', greet: '' },
+  ];
+  const VOICE_STORAGE_KEY = 'holiday_feud_host_voice';
 
   let state = null;
   let lastEventId = null;
   let strikeTimer = null;
+  let captionTimer = null;
   let fmClockInterval = null;
   let lastTickSec = null;
+  let speechSeq = 0;
+  let hostVoiceId = 'star';
+  let musicManuallyStopped = false;
+  let prevFmStage = null;
+  let prevFmActiveIndex = null;
+
+  try {
+    const saved = localStorage.getItem(VOICE_STORAGE_KEY);
+    if (saved && HOST_VOICES.some((v) => v.id === saved)) hostVoiceId = saved;
+  } catch (_) {}
 
   // DOM Elements (initialized in init)
   let els = {};
 
   function esc(str) {
     return String(str || '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  }
+
+  function currentFeudTrack() {
+    return state?.phase === 'fast-money' ? 'feud-fast-money' : 'feud-theme';
+  }
+
+  function getVoiceMeta(id = hostVoiceId) {
+    return HOST_VOICES.find((v) => v.id === id) || HOST_VOICES[0];
+  }
+
+  function updateVoiceButton() {
+    if (!els.dockVoice) return;
+    const meta = getVoiceMeta();
+    els.dockVoice.textContent = meta.label;
+    els.dockVoice.classList.toggle('is-active', meta.id !== 'off');
+  }
+
+  function updateMusicButton(playing) {
+    if (!els.dockMusic) return;
+    const isPlaying = typeof playing === 'boolean' ? playing : Boolean(window.HolidayAudio?.musicPlaying);
+    els.dockMusic.classList.toggle('is-active', isPlaying);
+    els.dockMusic.textContent = isPlaying ? '🔊 Theme On' : '🎵 Music';
+  }
+
+  function hideCaption() {
+    if (captionTimer) {
+      clearTimeout(captionTimer);
+      captionTimer = null;
+    }
+    if (els.voiceCaption) {
+      els.voiceCaption.classList.remove('is-visible', 'is-alert');
+    }
+  }
+
+  function showCaption(text, { isAlert = false, speaking = false, ms = 4800 } = {}) {
+    const el = els.voiceCaption;
+    if (!el || !text) return;
+    if (captionTimer) clearTimeout(captionTimer);
+    const barsHtml = speaking
+      ? '<span class="feud-voice-bars" aria-hidden="true"><span></span><span></span><span></span><span></span></span>'
+      : '';
+    el.innerHTML = `${barsHtml}<span>${esc(text)}</span>`;
+    el.classList.toggle('is-alert', Boolean(isAlert));
+    el.classList.add('is-visible');
+    captionTimer = setTimeout(() => {
+      el.classList.remove('is-visible', 'is-alert');
+      captionTimer = null;
+    }, ms);
+  }
+
+  function speakHost(line, { forceCaption = true, isAlert = false } = {}) {
+    const clean = String(line || '').trim();
+    if (!clean) return;
+    const seq = ++speechSeq;
+    const audio = window.HolidayAudio;
+    const santaBusy = Boolean(ctx.isSantaLiveActive && ctx.isSantaLiveActive());
+
+    if (hostVoiceId === 'off' || santaBusy || !audio || typeof audio.playFeudVoice !== 'function') {
+      if (forceCaption) showCaption(clean, { isAlert, speaking: false, ms: 4400 });
+      return;
+    }
+
+    if (forceCaption) showCaption(clean, { isAlert, speaking: true, ms: 11000 });
+    audio.playFeudVoice(clean, hostVoiceId, {
+      onStart: () => {
+        if (seq !== speechSeq) return;
+        if (forceCaption) showCaption(clean, { isAlert, speaking: true, ms: 12000 });
+      },
+      onEnd: () => {
+        if (seq !== speechSeq) return;
+        if (forceCaption) {
+          if (captionTimer) clearTimeout(captionTimer);
+          captionTimer = setTimeout(() => {
+            if (seq === speechSeq) hideCaption();
+          }, 1100);
+        }
+      },
+    });
+  }
+
+  function readCurrentQuestion() {
+    if (!state?.active) return;
+    if (state.phase === 'fast-money' && state.fastMoney) {
+      const fm = state.fastMoney;
+      const activeQ = fm.questions?.[fm.activeIndex];
+      if (activeQ && (fm.stage === 'p1-running' || fm.stage === 'p2-running')) {
+        speakHost(`Question ${fm.activeIndex + 1}: ${activeQ.prompt}`);
+      } else {
+        speakHost(`Fast Money! ${fm.teamName}, get 200 points for the Grand Holiday Trophy!`);
+      }
+      return;
+    }
+    if (state.currentQuestion?.prompt) {
+      const m = state.multiplier || 1;
+      const prefix = m === 3 ? 'Triple points! ' : m === 2 ? 'Double points! ' : '';
+      speakHost(`${prefix}We asked 100 people: ${state.currentQuestion.prompt}`);
+    }
+  }
+
+  function cycleHostVoice() {
+    const idx = HOST_VOICES.findIndex((v) => v.id === hostVoiceId);
+    const next = HOST_VOICES[(idx + 1) % HOST_VOICES.length];
+    hostVoiceId = next.id;
+    try { localStorage.setItem(VOICE_STORAGE_KEY, hostVoiceId); } catch (_) {}
+    updateVoiceButton();
+    if (hostVoiceId === 'off') {
+      if (window.HolidayAudio?.stopFeudVoice) window.HolidayAudio.stopFeudVoice();
+      showCaption('🔇 AI Game Show Host voice muted', { ms: 2400 });
+    } else {
+      speakHost(next.greet);
+    }
   }
 
   async function api(path, body = {}) {
@@ -71,39 +203,144 @@ window.HolidayFeudStage = (function () {
     if (!evt || !evt.id || evt.id === lastEventId) return;
     lastEventId = evt.id;
 
+    // Don't replay stale events on a fresh TV page reload
+    if (evt.at && Date.now() - evt.at > 15000) return;
+
     const audio = window.HolidayAudio;
     const k = evt.kind;
 
-    if (k === 'buzz') {
+    if (k === 'stage-open') {
+      if (audio) audio.playFeudApplause();
+      speakHost("Welcome y'all to North Pole Nashville Holiday Feud! Grab your phones and join a team!");
+    } else if (k === 'round-start') {
+      if (audio) audio.playFeudApplause();
+      const mult = evt.multiplier === 3 ? 'Triple points! ' : evt.multiplier === 2 ? 'Double points! ' : `Round ${evt.roundNumber || 1}! `;
+      speakHost(`${mult}We asked 100 people: ${evt.prompt || state.currentQuestion?.prompt || ''}`);
+    } else if (k === 'question-skipped') {
+      speakHost(`Fresh board! ${evt.prompt || state.currentQuestion?.prompt || ''}`);
+    } else if (k === 'custom-question') {
+      if (audio) audio.playFeudApplause();
+      speakHost(`Custom holiday board! ${evt.prompt || state.currentQuestion?.prompt || ''}`);
+    } else if (k === 'buzz') {
       if (audio) audio.playFeudBuzz();
       ctx.spawnSparkles(50, 74, 24, ['#ffe291', '#fff7e8', '#ff6961']);
-    } else if (k === 'answer-hit' || k === 'faceoff-rebuttal' || k === 'faceoff-win' || k === 'faceoff-top' || k === 'reveal-missed') {
-      if (audio) audio.playFeudDing(evt.answerIndex === 0 || k === 'faceoff-top');
+      speakHost(`${evt.playerName || evt.teamName || 'Team'} buzzed in! What's your answer?`);
+    } else if (k === 'buzzer-reset') {
+      showCaption('🔔 Buzzers reset! Ready… SET… BUZZ!', { ms: 2600 });
+    } else if (k === 'faceoff-top') {
+      if (audio) audio.playFeudDing(true);
+      if (evt.teamId) cheerTeam(evt.teamId);
+      ctx.spawnSparkles(50, 38, 36, ['#ffe291', '#fffaf0', '#8de8b0']);
+      speakHost(`Number one answer! ${evt.answerText}! ${evt.teamName}, play or pass?`);
+    } else if (k === 'faceoff-win') {
+      if (audio) audio.playFeudDing(evt.answerIndex === 0);
+      if (evt.teamId) cheerTeam(evt.teamId);
+      ctx.spawnSparkles(50, 38, evt.answerIndex === 0 ? 34 : 22, ['#ffe291', '#fffaf0', '#8de8b0']);
+      speakHost(`Survey says ${evt.answerText}! ${evt.teamName} wins the face-off! Play or pass?`);
+    } else if (k === 'faceoff-rebuttal') {
+      if (audio) audio.playFeudDing(false);
+      if (evt.teamId) cheerTeam(evt.teamId);
+      ctx.spawnSparkles(50, 38, 22, ['#ffe291', '#fffaf0', '#8de8b0']);
+      speakHost(`${evt.answerText} is number ${(evt.answerIndex ?? 1) + 1}! ${evt.otherTeamName || 'Other team'}, can you top it?`);
+    } else if (k === 'play') {
+      if (audio) audio.playFeudApplause();
+      speakHost(`${evt.teamName || 'Team'} is playing the board!`);
+    } else if (k === 'pass') {
+      if (audio) audio.playFeudApplause();
+      speakHost(`${evt.otherTeamName || 'They'} passed! ${evt.teamName || 'Team'}, the board is yours!`);
+    } else if (k === 'answer-hit') {
+      if (audio) audio.playFeudDing(evt.answerIndex === 0);
       if (evt.teamId) cheerTeam(evt.teamId);
       ctx.spawnSparkles(50, 38, evt.answerIndex === 0 ? 34 : 20, ['#ffe291', '#fffaf0', '#8de8b0']);
-    } else if (k === 'strike' || k === 'strike-three' || k === 'steal-failed') {
+      speakHost(evt.answerIndex === 0 ? `Number one answer! ${evt.answerText}!` : `Survey says: ${evt.answerText}!`);
+    } else if (k === 'reveal-missed') {
+      if (audio) audio.playFeudDing(evt.answerIndex === 0);
+      ctx.spawnSparkles(50, 38, 16, ['#ffe291', '#fffaf0']);
+      showCaption(`Board #${(evt.answerIndex ?? 0) + 1}: ${evt.answerText || ''} (${evt.points ?? ''})`, { ms: 2800 });
+    } else if (k === 'reveal-all') {
+      if (audio) audio.playFeudDing(false);
+      showCaption('👀 All remaining survey answers revealed!', { ms: 3000 });
+    } else if (k === 'duplicate-guess') {
+      if (audio) audio.playFeudDuplicate();
+      showCaption(evt.message || 'Already up on the board — try another!', { isAlert: true, ms: 3200 });
+    } else if (k === 'strike') {
       if (audio) audio.playFeudStrike();
       showStrikeFlash(evt.strikeCount || 1);
       if (evt.teamId) shakeTeam(evt.teamId);
-    } else if (k === 'steal-success' || k === 'board-cleared' || k === 'round-awarded') {
+      if (evt.faceoffDecided && evt.winnerTeamName) {
+        speakHost(`Not up there! ${evt.winnerTeamName} wins the face-off! Play or pass?`);
+      } else if (evt.nextTeamName) {
+        speakHost(`Not up there! ${evt.nextTeamName}, any answer on the board wins!`);
+      } else if (evt.reopenedBuzzers) {
+        speakHost("Still not up there! Buzzers are back open!");
+      } else {
+        speakHost(`Strike ${evt.strikeCount || 1}!${evt.strikeCount === 2 ? ' One more and they can steal!' : ''}`, { isAlert: true });
+      }
+    } else if (k === 'strike-three') {
+      if (audio) audio.playFeudStrike();
+      showStrikeFlash(3);
+      if (evt.teamId) shakeTeam(evt.teamId);
+      speakHost(`Three strikes! ${evt.stealingTeamName || 'Challengers'}, huddle up for the ${evt.roundPot || 0}-point steal!`, { isAlert: true });
+    } else if (k === 'steal-failed') {
+      if (audio) audio.playFeudStrike();
+      showStrikeFlash(1);
+      if (evt.teamId) shakeTeam(evt.teamId);
+      speakHost(`Not on the board! ${evt.winnerTeamName || 'The defending team'} keeps ${evt.points || 0} points!`);
+    } else if (k === 'steal-success') {
       if (audio) audio.playFeudRoundWin();
       if (evt.teamId) cheerTeam(evt.teamId);
-      ctx.spawnSparkles(evt.teamId === 'team-1' ? 20 : 80, 52, 42, ['#ffe291', '#ff7b72', '#7de0a6', '#ffffff']);
+      ctx.spawnSparkles(evt.teamId === 'team-1' ? 20 : 80, 52, 44, ['#ffe291', '#ff7b72', '#7de0a6', '#ffffff']);
+      speakHost(`Steal! ${evt.answerText} is up there! ${evt.teamName} steals ${evt.points} points!`);
+    } else if (k === 'board-cleared') {
+      if (audio) audio.playFeudRoundWin();
+      if (evt.teamId) cheerTeam(evt.teamId);
+      ctx.spawnSparkles(evt.teamId === 'team-1' ? 20 : 80, 52, 44, ['#ffe291', '#ff7b72', '#7de0a6', '#ffffff']);
+      speakHost(`Board cleared! ${evt.teamName} sweeps the round for ${evt.points} points!`);
+    } else if (k === 'round-awarded') {
+      if (audio) audio.playFeudRoundWin();
+      if (evt.teamId) cheerTeam(evt.teamId);
+      ctx.spawnSparkles(evt.teamId === 'team-1' ? 20 : 80, 52, 40, ['#ffe291', '#ff7b72', '#7de0a6', '#ffffff']);
+      speakHost(`${evt.teamName || 'Team'} takes the round for ${evt.points || 0} points!`);
+    } else if (k === 'fm-intro') {
+      if (audio) audio.playFeudApplause();
+      speakHost(`It's Fast Money time! ${state.fastMoney?.teamName || 'Champions'}, hit 200 points for the Grand Holiday Trophy!`);
+    } else if (k === 'fm-start-p1') {
+      if (audio) audio.playFeudBuzz();
+      speakHost(`20 seconds on the clock! Go ${state.fastMoney?.player1Name || 'Player 1'}!`);
+    } else if (k === 'fm-start-p2') {
+      if (audio) audio.playFeudBuzz();
+      speakHost(`25 seconds! Don't repeat a single answer! Go ${state.fastMoney?.player2Name || 'Player 2'}!`);
     } else if (k === 'fm-duplicate') {
       if (audio) audio.playFeudDuplicate();
       showStrikeFlash(1);
+      showCaption(evt.message || '🚨 UH-UH! Already said — try another!', { isAlert: true, ms: 3400 });
+      speakHost('Uh-uh! Already said that! Try another!', { forceCaption: false });
     } else if (k === 'fm-point-hit') {
       if (audio) audio.playFeudDing((evt.points || 0) >= 30);
+      showCaption(evt.message || `+${evt.points} pts!`, { ms: 2600 });
     } else if (k === 'fm-point-zero') {
       if (audio) audio.playFeudStrike();
-    } else if (k === 'fm-grand-win' || k === 'victory') {
+      showCaption(evt.message || 'Zero points!', { isAlert: true, ms: 2600 });
+    } else if (k === 'fm-p1-scored') {
+      if (audio) audio.playFeudApplause();
+      speakHost(`${state.fastMoney?.player1Name || 'Player 1'} puts up ${evt.points || 0} points!`);
+    } else if (k === 'fm-complete') {
+      if (audio) audio.playFeudRoundWin();
+      speakHost(`${evt.teamName || 'Team'} finishes Fast Money with ${evt.points || 0} points! What a thriller!`);
+    } else if (k === 'fm-grand-win') {
       if (audio) audio.playFeudVictory();
       cheerTeam(evt.teamId || 'team-1');
-      if (k === 'victory' || k === 'fm-grand-win') {
-        for (let i = 0; i < 4; i++) {
-          setTimeout(() => ctx.spawnSparkles(20 + i * 20, 30 + (i % 2) * 18, 36), i * 320);
-        }
+      for (let i = 0; i < 4; i++) {
+        setTimeout(() => ctx.spawnSparkles(20 + i * 20, 30 + (i % 2) * 18, 36), i * 320);
       }
+      speakHost(`${evt.points} points! ${evt.teamName} wins the Grand Holiday Feud Trophy!`);
+    } else if (k === 'victory') {
+      if (audio) audio.playFeudVictory();
+      cheerTeam(evt.teamId || 'team-1');
+      for (let i = 0; i < 4; i++) {
+        setTimeout(() => ctx.spawnSparkles(20 + i * 20, 30 + (i % 2) * 18, 36), i * 320);
+      }
+      speakHost(`Give it up for your North Pole Nashville Holiday Feud champions, ${evt.teamName || 'our winners'}!`);
     }
   }
 
@@ -199,6 +436,18 @@ window.HolidayFeudStage = (function () {
     const cats = state.availableCategories || [];
     const selectedCats = new Set(state.categories || ['all']);
 
+    // Preserve focused team-name input value/caret across background WebSocket syncs
+    const activeEl = document.activeElement;
+    const savedInput =
+      activeEl && (activeEl.id === 'feud-edit-t1' || activeEl.id === 'feud-edit-t2')
+        ? {
+            id: activeEl.id,
+            value: activeEl.value,
+            start: activeEl.selectionStart,
+            end: activeEl.selectionEnd,
+          }
+        : null;
+
     els.boardFrame.innerHTML = `
       <div class="feud-lobby-title">
         <h2>★ North Pole Nashville Holiday Feud ★</h2>
@@ -206,8 +455,8 @@ window.HolidayFeudStage = (function () {
       </div>
 
       <div class="feud-lobby-teams-edit">
-        <input id="feud-edit-t1" class="feud-team-input" value="${esc(t1.name)}" maxlength="22" aria-label="Team 1 Name" />
-        <input id="feud-edit-t2" class="feud-team-input" value="${esc(t2.name)}" maxlength="22" aria-label="Team 2 Name" />
+        <input id="feud-edit-t1" class="feud-team-input" value="${esc(savedInput?.id === 'feud-edit-t1' ? savedInput.value : t1.name)}" maxlength="22" aria-label="Team 1 Name" />
+        <input id="feud-edit-t2" class="feud-team-input" value="${esc(savedInput?.id === 'feud-edit-t2' ? savedInput.value : t2.name)}" maxlength="22" aria-label="Team 2 Name" />
       </div>
 
       <div class="feud-cat-grid" id="feud-lobby-cats">
@@ -243,6 +492,14 @@ window.HolidayFeudStage = (function () {
       </div>
     `;
 
+    if (savedInput) {
+      const restored = document.getElementById(savedInput.id);
+      if (restored) {
+        restored.focus();
+        try { restored.setSelectionRange(savedInput.start, savedInput.end); } catch (_) {}
+      }
+    }
+
     // Wire lobby controls
     els.boardFrame.querySelectorAll('[data-cat]').forEach((btn) => {
       btn.onclick = () => {
@@ -276,6 +533,9 @@ window.HolidayFeudStage = (function () {
     };
     document.getElementById('feud-btn-draft').onclick = () => api('auto-draft').catch(() => {});
     document.getElementById('feud-btn-start').onclick = () => {
+      if (!musicManuallyStopped && window.HolidayAudio && !window.HolidayAudio.musicPlaying) {
+        window.HolidayAudio.startMusic('feud-theme');
+      }
       const team1Name = document.getElementById('feud-edit-t1')?.value.trim();
       const team2Name = document.getElementById('feud-edit-t2')?.value.trim();
       api('start', { team1Name, team2Name }).catch(() => {});
@@ -312,9 +572,11 @@ window.HolidayFeudStage = (function () {
               ? state.roundSummaryText || 'Round Complete!'
               : `🔥 ${teamName(state.controllingTeamId)} controls the board!`;
 
+    const isAiCat = q.category === 'ai-custom' || /ai custom/i.test(catMeta.name || '');
+
     els.boardFrame.innerHTML = `
       <div class="feud-board-header">
-        <div class="feud-cat-badge">${catMeta.emoji} ${esc(catMeta.name)}${q.aiGenerated ? ' • ✨ AI Custom' : ''}</div>
+        <div class="feud-cat-badge">${catMeta.emoji} ${esc(catMeta.name)}${q.aiGenerated && !isAiCat ? ' • ✨ AI Custom' : ''}</div>
         <h2 class="feud-question-prompt">${esc(q.prompt)}</h2>
         ${q.hostQuip ? `<div class="feud-host-quip">“${esc(q.hostQuip)}”</div>` : ''}
       </div>
@@ -559,6 +821,15 @@ window.HolidayFeudStage = (function () {
 
     if (p === 'fast-money' && state.fastMoney) {
       const fm = state.fastMoney;
+      const activeEl = document.activeElement;
+      const sameFmSlot = fm.stage === prevFmStage && fm.activeIndex === prevFmActiveIndex;
+      const savedFmInput =
+        sameFmSlot && activeEl && activeEl.id === 'fm-tv-input'
+          ? { value: activeEl.value, start: activeEl.selectionStart, end: activeEl.selectionEnd }
+          : null;
+      prevFmStage = fm.stage;
+      prevFmActiveIndex = fm.activeIndex;
+
       if (fm.stage === 'intro') {
         els.podiumBanner.innerHTML = `
           <div class="feud-action-row">
@@ -571,19 +842,28 @@ window.HolidayFeudStage = (function () {
       } else if (fm.stage === 'p1-running' || fm.stage === 'p2-running') {
         els.podiumBanner.innerHTML = `
           <form id="fm-tv-form" class="feud-action-row" style="background:rgba(14,20,34,0.9);padding:7px 12px;border-radius:999px;border:2px solid var(--brass-gold)">
-            <input id="fm-tv-input" class="feud-tv-guess-input" style="width:240px" placeholder="Type Q${fm.activeIndex + 1} answer (or 'pass')..." autocomplete="off" />
+            <input id="fm-tv-input" class="feud-tv-guess-input" style="width:240px" value="${esc(savedFmInput ? savedFmInput.value : '')}" placeholder="Type Q${fm.activeIndex + 1} answer (or 'pass')..." autocomplete="off" />
             <button type="submit" class="btn-festive btn-brass" style="padding:7px 14px;font-size:13px">Lock In ↵</button>
             <button type="button" id="fm-tv-stop" class="btn-festive" style="padding:7px 12px;font-size:12px">⏹ End</button>
           </form>
         `;
         const inp = document.getElementById('fm-tv-input');
-        if (inp) inp.focus();
-        document.getElementById('fm-tv-form').onsubmit = (e) => {
+        if (inp) {
+          inp.focus();
+          if (savedFmInput) {
+            try { inp.setSelectionRange(savedFmInput.start, savedFmInput.end); } catch (_) {}
+          }
+        }
+        document.getElementById('fm-tv-form').onsubmit = async (e) => {
           e.preventDefault();
           const val = inp.value.trim();
           if (!val) return;
           inp.value = '';
-          api('fast-money/answer', { text: val }).catch(() => {});
+          try {
+            await api('fast-money/answer', { text: val });
+          } catch (err) {
+            showCaption(`⚠️ ${err.message}`, { isAlert: true, ms: 3200 });
+          }
         };
         document.getElementById('fm-tv-stop').onclick = () => api('fast-money/finish-turn').catch(() => {});
       } else if (fm.stage === 'p1-reveal' || fm.stage === 'p2-reveal') {
@@ -610,17 +890,24 @@ window.HolidayFeudStage = (function () {
         `;
         document.getElementById('fm-to-vic').onclick = () => api('finish').catch(() => {});
       }
+    } else {
+      prevFmStage = null;
+      prevFmActiveIndex = null;
     }
   }
 
   function renderDock() {
     const inRound = ['faceoff', 'play-or-pass', 'playing', 'steal'].includes(state.phase);
+    const hasReadableQ = Boolean(state.currentQuestion) || (state.phase === 'fast-money' && Boolean(state.fastMoney));
     els.dockGuessForm.style.display = inRound ? 'inline-flex' : 'none';
     els.dockStrike.style.display = inRound ? 'inline-flex' : 'none';
     els.dockResetBuzz.style.display = state.phase === 'faceoff' ? 'inline-flex' : 'none';
+    if (els.dockReadQ) els.dockReadQ.style.display = hasReadableQ ? 'inline-flex' : 'none';
     els.dockSkip.style.display = inRound || state.phase === 'round-end' ? 'inline-flex' : 'none';
     els.dockRevealAll.style.display = (inRound || state.phase === 'round-end') && !state.allRevealed ? 'inline-flex' : 'none';
     els.dockAiTopic.style.display = state.aiQuestionEnabled ? 'inline-flex' : 'none';
+    updateMusicButton();
+    updateVoiceButton();
   }
 
   function teamName(teamId) {
@@ -637,6 +924,7 @@ window.HolidayFeudStage = (function () {
         clearInterval(fmClockInterval);
         fmClockInterval = null;
       }
+      hideCaption();
       return;
     }
 
@@ -654,19 +942,55 @@ window.HolidayFeudStage = (function () {
   }
 
   let prevFeudActive = false;
+  let prevFeudTrack = null;
   function onSync(feudState) {
     if (!feudState) return;
     state = feudState;
     const isActive = Boolean(state.active);
+    const audio = window.HolidayAudio;
+
     if (isActive !== prevFeudActive) {
       prevFeudActive = isActive;
-      if (window.HolidayAudio && typeof window.HolidayAudio.duckMusic === 'function') {
-        window.HolidayAudio.duckMusic(isActive);
+      if (isActive) {
+        const track = currentFeudTrack();
+        prevFeudTrack = track;
+        if (audio && typeof audio.setDistrictTrack === 'function') {
+          audio.setDistrictTrack(track);
+        }
+      } else {
+        prevFeudTrack = null;
+        if (audio && typeof audio.stopFeudVoice === 'function') {
+          audio.stopFeudVoice();
+        }
+        hideCaption();
+        if (ctx.restoreVillageMusic) ctx.restoreVillageMusic();
+      }
+    } else if (isActive) {
+      const nextTrack = currentFeudTrack();
+      if (nextTrack !== prevFeudTrack) {
+        prevFeudTrack = nextTrack;
+        if (audio && typeof audio.setDistrictTrack === 'function') {
+          audio.setDistrictTrack(nextTrack);
+        }
       }
     }
+
     renderAll();
     if (isActive) {
       handleEventEffects(state.lastEvent);
+    }
+  }
+
+  function onCue(msg) {
+    if (!state?.active || !msg) return;
+    if (msg.cue === 'read-question') {
+      readCurrentQuestion();
+    } else if (msg.cue === 'applause') {
+      if (window.HolidayAudio) window.HolidayAudio.playFeudApplause();
+      ctx.spawnSparkles(50, 42, 32, ['#ffe291', '#fff7e8', '#8de8b0', '#ff8c7a']);
+      showCaption('👏 Studio Audience Applause!', { ms: 2800 });
+    } else if (msg.cue === 'speak' && msg.text) {
+      speakHost(msg.text);
     }
   }
 
@@ -696,6 +1020,9 @@ window.HolidayFeudStage = (function () {
   }
 
   async function open() {
+    if (!musicManuallyStopped && window.HolidayAudio && !window.HolidayAudio.musicPlaying) {
+      window.HolidayAudio.startMusic('feud-theme');
+    }
     await api('open');
   }
 
@@ -711,6 +1038,18 @@ window.HolidayFeudStage = (function () {
     els.dockSkip.onclick = () => api('skip-question').catch(() => {});
     els.dockRevealAll.onclick = () => api('reveal-all').catch(() => {});
     els.dockLobby.onclick = () => api('reset').catch(() => {});
+    if (els.dockReadQ) els.dockReadQ.onclick = () => readCurrentQuestion();
+    if (els.dockMusic) {
+      els.dockMusic.onclick = () => {
+        if (!window.HolidayAudio) return;
+        const playing = window.HolidayAudio.toggleMusic(currentFeudTrack());
+        musicManuallyStopped = !playing;
+        updateMusicButton(playing);
+      };
+    }
+    if (els.dockVoice) {
+      els.dockVoice.onclick = () => cycleHostVoice();
+    }
 
     els.dockGuessForm.onsubmit = async (e) => {
       e.preventDefault();
@@ -720,7 +1059,8 @@ window.HolidayFeudStage = (function () {
       try {
         await api('guess', { text, playerName: 'Stage' });
       } catch (err) {
-        console.warn('Guess error:', err.message);
+        if (window.HolidayAudio) window.HolidayAudio.playFeudDuplicate();
+        showCaption(`⚠️ ${err.message}`, { isAlert: true, ms: 3400 });
       }
     };
 
@@ -758,19 +1098,28 @@ window.HolidayFeudStage = (function () {
       const tag = (e.target && e.target.tagName) || '';
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
+      const lower = e.key.toLowerCase();
       if (e.key >= '1' && e.key <= '8' && state.currentQuestion) {
         const idx = Number(e.key) - 1;
         if (idx < state.currentQuestion.answers.length) {
           api('reveal', { answerIndex: idx }).catch(() => {});
         }
-      } else if (e.key.toLowerCase() === 'x') {
+      } else if (lower === 'x') {
         api('strike').catch(() => {});
-      } else if (e.key.toLowerCase() === 'r' && state.phase === 'faceoff') {
+      } else if (lower === 'r' && state.phase === 'faceoff') {
         api('reset-buzzer').catch(() => {});
-      } else if (e.key.toLowerCase() === 'a' && state.currentQuestion) {
+      } else if (lower === 'a' && state.currentQuestion) {
         api('reveal-all').catch(() => {});
-      } else if (e.key.toLowerCase() === 'n' && state.phase === 'round-end') {
+      } else if (lower === 'n' && state.phase === 'round-end') {
         api('next-round').catch(() => {});
+      } else if (lower === 'q') {
+        readCurrentQuestion();
+      } else if (lower === 'm' && window.HolidayAudio) {
+        const playing = window.HolidayAudio.toggleMusic(currentFeudTrack());
+        musicManuallyStopped = !playing;
+        updateMusicButton(playing);
+      } else if (lower === 'v') {
+        cycleHostVoice();
       }
     });
   }
@@ -796,17 +1145,26 @@ window.HolidayFeudStage = (function () {
       boardFrame: document.getElementById('feud-board-frame'),
       podiumBanner: document.getElementById('feud-podium-banner'),
       strikeFlash: document.getElementById('feud-strike-flash'),
+      voiceCaption: document.getElementById('feud-voice-caption'),
       dockGuessForm: document.getElementById('feud-dock-guess-form'),
       dockGuessInput: document.getElementById('feud-dock-guess-input'),
       dockStrike: document.getElementById('feud-dock-strike'),
       dockResetBuzz: document.getElementById('feud-dock-reset-buzz'),
+      dockReadQ: document.getElementById('feud-dock-read-q'),
       dockSkip: document.getElementById('feud-dock-skip'),
       dockRevealAll: document.getElementById('feud-dock-reveal-all'),
       dockAiTopic: document.getElementById('feud-dock-ai-topic'),
+      dockMusic: document.getElementById('feud-dock-music'),
+      dockVoice: document.getElementById('feud-dock-voice'),
       dockLobby: document.getElementById('feud-dock-lobby'),
       dockQr: document.getElementById('feud-dock-qr'),
       dockExit: document.getElementById('feud-dock-exit'),
     };
+    if (window.HolidayAudio && typeof window.HolidayAudio.onMusicChange === 'function') {
+      window.HolidayAudio.onMusicChange((playing) => updateMusicButton(playing));
+    }
+    updateMusicButton();
+    updateVoiceButton();
     wireControls();
   }
 
@@ -816,5 +1174,5 @@ window.HolidayFeudStage = (function () {
     renderCastLineup(els.castRight, state.teams[1], state.faceoff?.buzzedTeamId === 'team-2');
   }
 
-  return { init, onSync, onReaction, refreshCast, open, close, isActive: () => Boolean(state?.active) };
+  return { init, onSync, onCue, onReaction, refreshCast, open, close, isActive: () => Boolean(state?.active) };
 })();

@@ -1244,6 +1244,13 @@
       return;
     }
 
+    if (msg.type === 'feud:cue') {
+      if (!isEmbed && window.HolidayFeudStage && window.HolidayFeudStage.onCue) {
+        window.HolidayFeudStage.onCue(msg);
+      }
+      return;
+    }
+
     if (msg.type === 'district:added') {
       appState = msg.state;
       districts = msg.districts;
@@ -1362,6 +1369,12 @@
     document.getElementById('btn-ai-poster').addEventListener('click', triggerAiGroupPoster);
     document.getElementById('btn-postcard').addEventListener('click', capturePostcard);
 
+    if (typeof window.HolidayAudio.onMusicChange === 'function') {
+      window.HolidayAudio.onMusicChange((playing) => {
+        btnMusic.classList.toggle('is-active', playing);
+        btnMusic.textContent = playing ? '🔊 Music On' : '🎵 Music';
+      });
+    }
     btnMusic.addEventListener('click', () => {
       const playing = window.HolidayAudio.toggleMusic(isInterior ? 'interior' : districts[activeDistrict]?.id);
       btnMusic.classList.toggle('is-active', playing);
@@ -1481,6 +1494,8 @@
         openQrModal: () => openModal('modal-qr'),
         spawnSparkles: spawnSparkleBurst,
         getCharacters: () => appState?.characters || [],
+        restoreVillageMusic: () => window.HolidayAudio.setDistrictTrack(isInterior ? 'interior' : districts[activeDistrict]?.id),
+        isSantaLiveActive: () => Boolean(document.getElementById('santa-voice-hud')?.classList.contains('is-active')),
       });
       if (data.feud) window.HolidayFeudStage.onSync(data.feud);
       if (/\/feud\/?$/.test(location.pathname) && !data.feud?.active) {
