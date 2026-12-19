@@ -599,6 +599,25 @@ body.stage-page.is-embed .district-nav {
   display: none;
 }
 
+@media (max-width: 1380px) and (min-width: 981px) {
+  .title-card {
+    padding: 7px 12px 8px 11px;
+    gap: 8px;
+  }
+  .district-nav {
+    left: 55.2%;
+    max-width: calc(100vw - 560px);
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 2px;
+    padding: 4px 5px;
+  }
+  .district-pill {
+    padding: 4px 7px;
+    font-size: 10.8px;
+  }
+}
+
 @media (max-width: 980px) {
   .qr-copy { display: none; }
   .title-card { padding: 7px 11px; }
