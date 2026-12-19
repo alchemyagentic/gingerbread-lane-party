@@ -1183,6 +1183,164 @@
     content.innerHTML = '';
     poseStrip.innerHTML = '';
     orb.classList.toggle('is-video-mode', spotlightTab === 'video');
+    orb.classList.toggle('is-look-mode', spotlightTab === 'look');
+
+    if (spotlightTab === 'look') {
+      const wrap = document.createElement('div');
+      const statusEl = document.createElement('div');
+      statusEl.className = 'spot-look-status';
+
+      const setBusy = (msg) => {
+        statusEl.style.color = '#ffe291';
+        statusEl.textContent = msg;
+        wrap.querySelectorAll('button, input').forEach((el) => { el.disabled = true; });
+      };
+      const clearBusy = (msg, isErr = false) => {
+        statusEl.style.color = isErr ? '#ff9b9b' : '#9ff0b8';
+        statusEl.textContent = msg;
+        wrap.querySelectorAll('button, input').forEach((el) => { el.disabled = false; });
+      };
+
+      // 1. Art Style Switcher (Alchemy 1:12, Pixar 3D, Plushie, Ghibli, 1960s Clay)
+      const styleSec = document.createElement('div');
+      styleSec.className = 'spot-look-section';
+      styleSec.innerHTML = '<div class="spot-look-label">1. Art Style / Aesthetic (Uses saved photo)</div>';
+      const styleGrid = document.createElement('div');
+      styleGrid.className = 'spot-look-grid';
+      const curStyleId = char.styleId || 'mix';
+      for (const st of catalog?.styles || []) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `spot-look-pill${st.id === curStyleId ? ' is-active' : ''}`;
+        b.textContent = `${st.emoji || '🎨'} ${st.name}`;
+        b.onclick = async () => {
+          setBusy(`✨ Resculpting ${char.name} in ${st.name} (~14s)...`);
+          try {
+            const res = await fetch(`/api/characters/${encodeURIComponent(char.id)}/style?village=${encodeURIComponent(villageSlug)}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ village: villageSlug, styleId: st.id }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'Could not change style');
+            spotlightTab = 'poses';
+            renderSpotlightBody();
+          } catch (err) {
+            clearBusy(err.message || 'Style update failed', true);
+          }
+        };
+        styleGrid.appendChild(b);
+      }
+      const rerollBtn = document.createElement('button');
+      rerollBtn.type = 'button';
+      rerollBtn.className = 'spot-look-pill';
+      rerollBtn.textContent = '🎲 Re-Roll Fresh Pose';
+      rerollBtn.onclick = async () => {
+        setBusy(`🎲 Re-rolling a fresh look for ${char.name} (~14s)...`);
+        try {
+          const res = await fetch(`/api/characters/${encodeURIComponent(char.id)}/style?village=${encodeURIComponent(villageSlug)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ village: villageSlug, styleId: curStyleId, force: true }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Could not re-roll');
+          spotlightTab = 'poses';
+          renderSpotlightBody();
+        } catch (err) {
+          clearBusy(err.message || 'Re-roll failed', true);
+        }
+      };
+      styleGrid.appendChild(rerollBtn);
+      styleSec.appendChild(styleGrid);
+      wrap.appendChild(styleSec);
+
+      // 2. Outfit Closet
+      const outfitSec = document.createElement('div');
+      outfitSec.className = 'spot-look-section';
+      outfitSec.innerHTML = '<div class="spot-look-label">2. Switch Outfit</div>';
+      const outfitGrid = document.createElement('div');
+      outfitGrid.className = 'spot-look-grid';
+      for (const o of outfitList || []) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `spot-look-pill${o.id === char.outfitId ? ' is-active' : ''}`;
+        b.textContent = `${o.emoji || '👕'} ${o.name}`;
+        b.onclick = async () => {
+          setBusy(`👕 Tailoring ${char.name} into ${o.name} (~14s)...`);
+          try {
+            const res = await fetch(`/api/characters/${encodeURIComponent(char.id)}/outfit?village=${encodeURIComponent(villageSlug)}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ village: villageSlug, outfitId: o.id }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'Could not change outfit');
+            spotlightTab = 'poses';
+            renderSpotlightBody();
+          } catch (err) {
+            clearBusy(err.message || 'Outfit change failed', true);
+          }
+        };
+        outfitGrid.appendChild(b);
+      }
+      outfitSec.appendChild(outfitGrid);
+      wrap.appendChild(outfitSec);
+
+      // 3. Custom Tailor Notes (clothes, shoes, hair, props — no re-upload!)
+      const tailorSec = document.createElement('div');
+      tailorSec.className = 'spot-look-section';
+      tailorSec.innerHTML = '<div class="spot-look-label">3. Custom Tailor (Clothes, Shoes, Hair, Props)</div>';
+      const tailorRow = document.createElement('div');
+      tailorRow.className = 'spot-tailor-row';
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.maxLength = 150;
+      input.className = 'spot-tailor-input';
+      input.value = char.customNotes || '';
+      input.placeholder = 'e.g. ugly sweater, dark jeans, sneakers, no hat';
+      const applyBtn = document.createElement('button');
+      applyBtn.type = 'button';
+      applyBtn.className = 'btn-festive btn-brass';
+      applyBtn.style.cssText = 'padding:6px 12px;font-size:12px;white-space:nowrap';
+      applyBtn.textContent = '✨ Tailor';
+      applyBtn.onclick = async () => {
+        setBusy(`✨ Tailoring ${char.name}'s custom look (~14s)...`);
+        try {
+          const res = await fetch(`/api/characters/${encodeURIComponent(char.id)}/outfit?village=${encodeURIComponent(villageSlug)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              village: villageSlug,
+              outfitId: char.outfitId,
+              customNotes: input.value.trim(),
+              force: true,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Could not tailor look');
+          spotlightTab = 'poses';
+          renderSpotlightBody();
+        } catch (err) {
+          clearBusy(err.message || 'Tailor failed', true);
+        }
+      };
+      tailorRow.append(input, applyBtn);
+      tailorSec.appendChild(tailorRow);
+      wrap.appendChild(tailorSec);
+
+      // Direct Phone Studio shortcut
+      const phoneLink = document.createElement('a');
+      phoneLink.href = `${localJoinHref}?char=${encodeURIComponent(char.id)}`;
+      phoneLink.target = '_blank';
+      phoneLink.rel = 'noopener';
+      phoneLink.style.cssText = 'display:inline-block;margin-top:4px;font-size:11.5px;color:#f6d38b;text-decoration:underline';
+      phoneLink.textContent = `📱 Open ${char.name}'s Full Mobile Studio ↗`;
+      wrap.appendChild(phoneLink);
+      wrap.appendChild(statusEl);
+      content.appendChild(wrap);
+      return;
+    }
 
     if (spotlightTab === 'poses') {
       const hero = document.createElement('img');
@@ -1320,6 +1478,12 @@
       const actions = document.createElement('div');
       actions.style.cssText = 'display:flex;gap:6px';
 
+      const lookBtn = document.createElement('button');
+      lookBtn.className = 'btn-festive btn-brass';
+      lookBtn.style.cssText = 'padding:4px 9px;font-size:12px';
+      lookBtn.textContent = '🎨 Look';
+      lookBtn.onclick = () => { closeModal('modal-host'); openSpotlight(c.id, 'look'); };
+
       const spotBtn = document.createElement('button');
       spotBtn.className = 'btn-festive btn-cream';
       spotBtn.style.cssText = 'padding:4px 10px;font-size:12px';
@@ -1332,7 +1496,7 @@
       delBtn.textContent = 'Remove';
       delBtn.onclick = () => fetch(`/api/characters/${encodeURIComponent(c.id)}?village=${encodeURIComponent(villageSlug)}`, { method: 'DELETE' });
 
-      actions.append(spotBtn, delBtn);
+      actions.append(lookBtn, spotBtn, delBtn);
       row.append(label, actions);
       list.appendChild(row);
     }

@@ -130,13 +130,15 @@ select {
 
 .puppet-shadow {
   position: absolute;
-  bottom: 4px;
+  bottom: 2px;
   left: 50%;
-  width: 68%;
-  height: 18px;
+  width: 78%;
+  height: 22px;
   transform: translateX(-50%);
   border-radius: 50%;
-  background: radial-gradient(ellipse at center, rgba(16, 26, 44, 0.45) 0%, rgba(16, 26, 44, 0) 72%);
+  background:
+    radial-gradient(ellipse at center, rgba(10, 18, 34, 0.62) 0%, rgba(16, 30, 56, 0.34) 44%, rgba(28, 48, 82, 0) 74%);
+  filter: blur(1.5px);
   pointer-events: none;
 }
 
@@ -198,10 +200,10 @@ select {
   pointer-events: none;
 }
 
-/* AI full-body figurine mode */
+/* AI full-body figurine mode — grounded evening village light & snow contact */
 .puppet-ai-wrap {
   position: absolute;
-  inset: 0 4px 8px 4px;
+  inset: 0 4px 7px 4px;
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -212,7 +214,12 @@ select {
   height: 100%;
   object-fit: contain;
   object-position: center bottom;
-  filter: drop-shadow(0 6px 10px rgba(15, 18, 30, 0.42));
+  filter:
+    brightness(0.95)
+    contrast(1.03)
+    saturate(0.95)
+    drop-shadow(0 2px 3px rgba(8, 16, 30, 0.58))
+    drop-shadow(0 10px 14px rgba(14, 24, 44, 0.36));
   pointer-events: none;
 }
 
