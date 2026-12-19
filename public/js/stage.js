@@ -1328,7 +1328,7 @@
         b.textContent = `${picked ? '✓ ' : ''}${c.subjectType === 'pet' ? '🐾 ' : ''}${c.name}`;
         b.onclick = () => {
           if (famSelectedIds.has(c.id)) famSelectedIds.delete(c.id);
-          else if (famSelectedIds.size < 10) famSelectedIds.add(c.id);
+          else if (famSelectedIds.size < 26) famSelectedIds.add(c.id);
           renderChips();
         };
         chipsEl.appendChild(b);
@@ -1337,7 +1337,7 @@
     renderChips();
 
     document.getElementById('btn-fam-all').onclick = () => {
-      famSelectedIds = new Set(chars.slice(0, 10).map((c) => c.id));
+      famSelectedIds = new Set(chars.slice(0, 26).map((c) => c.id));
       renderChips();
     };
     document.getElementById('btn-fam-clear').onclick = () => {

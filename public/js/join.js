@@ -1590,7 +1590,7 @@
         b.textContent = `${picked ? '✓ ' : ''}${c.subjectType === 'pet' ? '🐾 ' : ''}${c.name}`;
         b.onclick = () => {
           if (joinFamSelected.has(c.id)) joinFamSelected.delete(c.id);
-          else if (joinFamSelected.size < 10) joinFamSelected.add(c.id);
+          else if (joinFamSelected.size < 26) joinFamSelected.add(c.id);
           renderJoinFamilyChips();
         };
         box.appendChild(b);
@@ -1608,7 +1608,7 @@
 
     document.getElementById('btn-join-fam-all')?.addEventListener('click', () => {
       joinFamSelected.clear();
-      allCharacters.slice(0, 10).forEach((c) => joinFamSelected.add(c.id));
+      allCharacters.slice(0, 26).forEach((c) => joinFamSelected.add(c.id));
       renderJoinFamilyChips();
     });
 

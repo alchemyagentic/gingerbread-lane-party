@@ -1226,7 +1226,7 @@ app.post('/api/village/poster', async (req, res) => {
     }
 
     const characterEntries = [];
-    for (const c of chosenChars.slice(0, 10)) {
+    for (const c of chosenChars.slice(0, 26)) {
       const p = path.join(uploads, path.basename(c.heroUrl));
       if (fs.existsSync(p)) characterEntries.push({ char: c, buffer: fs.readFileSync(p) });
     }
