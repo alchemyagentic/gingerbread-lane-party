@@ -339,11 +339,15 @@ window.HolidayFeudStage = (function () {
       speakHost(`${evt.points} points! ${evt.teamName} wins the Grand Holiday Feud Trophy!`);
     } else if (k === 'victory') {
       if (audio) audio.playFeudVictory();
-      cheerTeam(evt.teamId || 'team-1');
+      if (evt.teamId) cheerTeam(evt.teamId);
       for (let i = 0; i < 4; i++) {
         setTimeout(() => ctx.spawnSparkles(20 + i * 20, 30 + (i % 2) * 18, 36), i * 320);
       }
-      speakHost(`Give it up for your North Pole Nashville Holiday Feud champions, ${evt.teamName || 'our winners'}!`);
+      speakHost(
+        evt.isTie
+          ? "We've got a tie game! Ready for a Sudden Death Tiebreaker?"
+          : `Give it up for your North Pole Nashville Holiday Feud champions, ${evt.teamName || 'our winners'}!`
+      );
     }
   }
 
@@ -430,10 +434,16 @@ window.HolidayFeudStage = (function () {
       els.potValue.textContent = String(state.fastMoney?.totalScore || 0);
       els.potLabel.textContent = 'Goal: 200 pts';
     } else if (state.phase === 'victory') {
+      const isTie = t1.score === t2.score;
       els.roundPill.className = 'feud-round-pill is-triple';
-      els.roundPill.textContent = '🏆 CHAMPIONS';
-      els.potValue.textContent = 'GG!';
-      els.potLabel.textContent = 'Holiday Trophy';
+      els.roundPill.textContent = isTie ? '🤝 TIE GAME' : '🏆 CHAMPIONS';
+      els.potValue.textContent = isTie ? 'TIE!' : 'GG!';
+      els.potLabel.textContent = isTie ? 'Sudden Death?' : 'Holiday Trophy';
+    } else if (state.suddenDeath) {
+      els.roundPill.className = 'feud-round-pill is-triple';
+      els.roundPill.textContent = '⚡ SUDDEN DEATH • 3X';
+      els.potValue.textContent = String(state.roundPot || 0);
+      els.potLabel.textContent = 'Tiebreaker Bank';
     } else {
       const m = state.multiplier || 1;
       els.roundPill.className = `feud-round-pill${m === 3 ? ' is-triple' : m === 2 ? ' is-double' : ''}`;
@@ -795,6 +805,7 @@ window.HolidayFeudStage = (function () {
 
   function renderVictoryBoard() {
     const [t1, t2] = state.teams;
+    const isTie = t1.score === t2.score;
     const winner = t1.score >= t2.score ? t1 : t2;
     const fm = state.fastMoney;
     const mvp = state.matchMvp || null;
@@ -814,8 +825,8 @@ window.HolidayFeudStage = (function () {
 
     els.boardFrame.innerHTML = `
       <div class="feud-victory-box">
-        <div class="feud-trophy">🏆</div>
-        <h2>${winner.emoji} ${esc(winner.name)} Wins!</h2>
+        <div class="feud-trophy">${isTie ? '🤝' : '🏆'}</div>
+        <h2>${isTie ? "It's a Tie Game!" : `${winner.emoji} ${esc(winner.name)} Wins!`}</h2>
         <p style="margin:0 0 10px;font-size:16px;color:rgba(255,247,232,0.92)">
           Final Score: <strong>${esc(t1.name)} ${t1.score}</strong> — <strong>${esc(t2.name)} ${t2.score}</strong>
         </p>
@@ -861,12 +872,15 @@ window.HolidayFeudStage = (function () {
             : ''
         }
         <div class="feud-action-row">
+          ${isTie ? '<button id="feud-vic-tiebreaker" type="button" class="btn-festive btn-pine">⚡ Sudden Death Tiebreaker!</button>' : ''}
           <button id="feud-vic-again" type="button" class="btn-festive btn-brass">🔄 Play Another Game</button>
           <button id="feud-vic-exit" type="button" class="btn-festive btn-cream">🎄 Back to Village</button>
         </div>
       </div>
     `;
 
+    const tieBtn = document.getElementById('feud-vic-tiebreaker');
+    if (tieBtn) tieBtn.onclick = () => api('tiebreaker').catch(() => {});
     document.getElementById('feud-vic-again').onclick = () => api('reset').catch(() => {});
     document.getElementById('feud-vic-exit').onclick = () => close();
   }
@@ -886,7 +900,7 @@ window.HolidayFeudStage = (function () {
       const fo = state.faceoff;
       if (fo.buzzerOpen) {
         els.podiumBanner.innerHTML = `
-          <div class="feud-callout-pill is-gold">🔔 FACE-OFF! Slam the Red Buzzer on your phone!</div>
+          <div class="feud-callout-pill is-gold">${state.suddenDeath ? '⚡ SUDDEN DEATH TIEBREAKER! Slam the Buzzer!' : '🔔 FACE-OFF! Slam the Red Buzzer on your phone!'}</div>
           <div class="feud-action-row">
             <button class="btn-festive" style="padding:7px 14px;font-size:13px" id="podium-buzz-t1">🔔 ${esc(state.teams[0].name)} Buzzed</button>
             <button class="btn-festive btn-pine" style="padding:7px 14px;font-size:13px" id="podium-buzz-t2">🔔 ${esc(state.teams[1].name)} Buzzed</button>
@@ -937,10 +951,13 @@ window.HolidayFeudStage = (function () {
 
     if (p === 'round-end') {
       const isFinalRegular = state.roundNumber >= state.totalRounds;
+      const isTied = state.teams[0].score === state.teams[1].score;
       const nextLabel = isFinalRegular
-        ? state.fastMoneyEnabled
-          ? '⚡ Start Fast Money Finale!'
-          : '🏆 Crown Champions!'
+        ? isTied
+          ? '⚡ Start Sudden Death Tiebreaker!'
+          : state.fastMoneyEnabled
+            ? '⚡ Start Fast Money Finale!'
+            : '🏆 Crown Champions!'
         : `➡️ Start Round ${state.roundNumber + 1}`;
       els.podiumBanner.innerHTML = `
         <div class="feud-callout-pill is-gold">${esc(state.roundSummaryText || 'Round Over!')}</div>

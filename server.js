@@ -1500,8 +1500,11 @@ app.post('/api/feud/next-round', (req, res) => {
   const slug = resolveSlug(req);
   try {
     const g = feud.getGame(slug);
+    const isTied = g.teams[0].score === g.teams[1].score;
     if (g.roundNumber >= g.totalRounds) {
-      if (g.fastMoneyEnabled && !g.fastMoney) {
+      if (isTied) {
+        feud.startNextRound(slug, null, { suddenDeath: true });
+      } else if (g.fastMoneyEnabled && !g.fastMoney) {
         feud.startFastMoney(slug);
       } else {
         feud.finishGameToVictory(slug);
@@ -1509,6 +1512,18 @@ app.post('/api/feud/next-round', (req, res) => {
     } else {
       feud.startNextRound(slug);
     }
+    res.json({ feud: broadcastFeud(slug) });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.post('/api/feud/tiebreaker', (req, res) => {
+  const slug = resolveSlug(req);
+  try {
+    const g = feud.getGame(slug);
+    g.statsFinalized = false;
+    feud.startNextRound(slug, null, { suddenDeath: true });
     res.json({ feud: broadcastFeud(slug) });
   } catch (err) {
     res.status(400).json({ error: err.message });

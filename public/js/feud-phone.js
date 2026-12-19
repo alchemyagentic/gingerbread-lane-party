@@ -635,10 +635,11 @@ window.HolidayFeudPhone = (function () {
     // VICTORY!
     if (feudState.phase === 'victory') {
       const mvp = feudState.matchMvp;
+      const isTie = t1.score === t2.score;
       out += `
         <div class="fp-card" style="text-align:center">
-          <div style="font-size:40px">🏆</div>
-          <strong style="font-size:16px;color:var(--holly-red-dark)">${esc(feudState.lastEvent?.message || 'Champions Crowned!')}</strong>
+          <div style="font-size:40px">${isTie ? '🤝' : '🏆'}</div>
+          <strong style="font-size:16px;color:var(--holly-red-dark)">${esc(feudState.lastEvent?.message || (isTie ? "It's a Tie!" : 'Champions Crowned!'))}</strong>
           ${
             mvp
               ? `<div style="margin-top:8px;padding:7px 10px;border-radius:12px;background:#fff8e2;border:1.5px solid var(--brass-gold);font-size:12.5px;font-weight:800;color:var(--ink-brown)">
@@ -646,7 +647,8 @@ window.HolidayFeudPhone = (function () {
                  </div>`
               : ''
           }
-          <div style="margin-top:10px">
+          <div style="margin-top:10px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+            ${isTie ? '<button id="fp-tiebreaker" type="button" class="btn-festive btn-pine">⚡ Sudden Death!</button>' : ''}
             <button id="fp-play-again" type="button" class="btn-festive btn-brass">🔄 Play Again!</button>
           </div>
         </div>
@@ -781,7 +783,7 @@ window.HolidayFeudPhone = (function () {
         <div class="fp-card">
           <div style="font-weight:900;color:var(--holly-red-dark);margin-bottom:8px">⚡ Fast Money Host Controls (${fm.totalScore}/200)</div>
           <div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:10px">
-            ${fm.stage === 'intro' ? `<button id="fh-fm-p1" type="button" class="btn-festive btn-brass">⏱️ Start ${esc(fm.player1Name)} (20s)</button>` : ''}
+            ${fm.stage === 'intro' ? `<button id="fh-fm-p1" type="button" class="btn-festive btn-brass">⏱️ Start ${esc(fm.player1Name)} (20s)</button><button id="fh-finish" type="button" class="btn-festive btn-cream">🏆 Skip to Trophy</button>` : ''}
             ${fm.stage === 'p2-ready' ? `<button id="fh-fm-p2" type="button" class="btn-festive btn-brass">⏱️ Start ${esc(fm.player2Name)} (25s)</button>` : ''}
             ${fm.stage === 'p1-running' || fm.stage === 'p2-running' ? `<button id="fh-fm-stop" type="button" class="btn-festive">⏹ End Clock</button>` : ''}
             ${fm.stage === 'p1-reveal' || fm.stage === 'p2-reveal' ? `<button id="fh-fm-rev1" type="button" class="btn-festive btn-brass">✨ Reveal Next</button><button id="fh-fm-revall" type="button" class="btn-festive btn-cream">Reveal All</button>` : ''}
@@ -813,11 +815,36 @@ window.HolidayFeudPhone = (function () {
           }
         </div>
       `;
+    } else if (feudState.phase === 'victory') {
+      const isTie = t1.score === t2.score;
+      out += `
+        <div class="fp-card" style="text-align:center">
+          <div style="font-size:38px;margin-bottom:4px">${isTie ? '🤝' : '🏆'}</div>
+          <strong style="font-size:15.5px;color:var(--holly-red-dark);display:block;margin-bottom:10px">
+            ${esc(feudState.lastEvent?.message || (isTie ? "It's a Tie!" : 'Champions Crowned!'))}
+          </strong>
+          ${
+            isTie
+              ? '<button id="fh-tiebreaker" type="button" class="btn-festive btn-pine" style="width:100%;margin-bottom:8px;padding:12px">⚡ Play Sudden Death Tiebreaker!</button>'
+              : ''
+          }
+          <button id="fh-reset-lobby" type="button" class="btn-festive btn-brass" style="width:100%;padding:12px">🔄 Start Fresh Game</button>
+        </div>
+      `;
     } else if (hostSheet?.currentQuestion) {
       const q = hostSheet.currentQuestion;
+      const isFinalRegular = feudState.roundNumber >= feudState.totalRounds;
+      const isTied = t1.score === t2.score;
+      const nextLabel = isFinalRegular
+        ? isTied
+          ? '⚡ Start Sudden Death Tiebreaker!'
+          : feudState.fastMoneyEnabled
+            ? '⚡ Start Fast Money Finale!'
+            : '🏆 Crown Champions!'
+        : `➡️ Start Round ${feudState.roundNumber + 1}`;
       out += `
         <div class="fp-card">
-          <div style="font-weight:900;font-size:15px;color:var(--holly-red-dark);margin-bottom:3px">${esc(q.prompt)}</div>
+          <div style="font-weight:900;font-size:15px;color:var(--holly-red-dark);margin-bottom:3px">${feudState.suddenDeath ? '⚡ SUDDEN DEATH: ' : ''}${esc(q.prompt)}</div>
           ${q.hostQuip ? `<div style="font-size:12px;font-style:italic;color:var(--ink-soft);margin-bottom:8px">“${esc(q.hostQuip)}”</div>` : ''}
           <div class="fh-answer-list">
             ${q.answers
@@ -839,23 +866,23 @@ window.HolidayFeudPhone = (function () {
                    <button id="fh-buzz-t2" type="button" class="btn-festive btn-brass" style="font-size:12px">🔔 ${esc(t2.name)} Buzzed</button>`
                 : ''
             }
-            ${feudState.phase === 'faceoff' ? '<button id="fh-reset-buzz" type="button" class="btn-festive btn-cream" style="font-size:12.5px">🔔 Reset Buzzer</button>' : ''}
+            ${feudState.phase === 'faceoff' ? '<button id="fh-reset-buzz" type="button" class="btn-festive btn-cream" style="font-size:12.5px">🔔 Re-Open Buzzer</button>' : ''}
             ${
               feudState.phase === 'play-or-pass' || feudState.phase === 'faceoff'
                 ? `<button id="fh-give-t1" type="button" class="btn-festive btn-pine" style="font-size:12px">▶ ${esc(t1.name)} Plays</button>
                    <button id="fh-give-t2" type="button" class="btn-festive btn-pine" style="font-size:12px">▶ ${esc(t2.name)} Plays</button>`
                 : ''
             }
+            ${
+              feudState.phase !== 'round-end' && feudState.roundPot > 0
+                ? `<button id="fh-award-t1" type="button" class="btn-festive btn-pine" style="font-size:11.5px">🏆 Give ${feudState.roundPot} → ${esc(t1.name)}</button>
+                   <button id="fh-award-t2" type="button" class="btn-festive btn-pine" style="font-size:11.5px">🏆 Give ${feudState.roundPot} → ${esc(t2.name)}</button>`
+                : ''
+            }
             <button id="fh-reveal-all" type="button" class="btn-festive btn-cream" style="font-size:12.5px">👀 Reveal All</button>
             <button id="fh-skip" type="button" class="btn-festive btn-cream" style="font-size:12.5px">🔀 Skip Q</button>
-            ${feudState.phase === 'round-end' ? '<button id="fh-next-rd" type="button" class="btn-festive btn-brass" style="grid-column:span 2">➡️ Next Round / Finale</button>' : ''}
+            ${feudState.phase === 'round-end' ? `<button id="fh-next-rd" type="button" class="btn-festive btn-brass" style="grid-column:span 2;padding:12px">${nextLabel}</button>` : ''}
           </div>
-        </div>
-      `;
-    } else if (feudState.phase === 'victory') {
-      out += `
-        <div class="fp-card" style="text-align:center">
-          <button id="fh-reset-lobby" type="button" class="btn-festive btn-brass" style="width:100%">🔄 Start Fresh Game</button>
         </div>
       `;
     }
@@ -877,7 +904,7 @@ window.HolidayFeudPhone = (function () {
     out += `
       <div class="fp-card" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center">
         <button id="fh-fast-money" type="button" class="btn-festive btn-cream" style="font-size:12px;padding:6px 10px">⚡ Fast Money</button>
-        <button id="fh-reset-lobby2" type="button" class="btn-festive btn-cream" style="font-size:12px;padding:6px 10px">⚙️ Lobby</button>
+        <button id="fh-reset-lobby2" type="button" class="btn-festive btn-brass" style="font-size:12px;padding:6px 10px">🔄 Start Over / New Game</button>
         <button id="fh-close-tv" type="button" class="btn-festive btn-cream" style="font-size:12px;padding:6px 10px">🎄 Exit to Village</button>
       </div>
     `;
@@ -1080,11 +1107,18 @@ window.HolidayFeudPhone = (function () {
     }
 
     const revAll = document.getElementById('fp-rev-all');
-    if (revAll) revAll.onclick = () => api('reveal-all').catch(() => {});
+    if (revAll) revAll.onclick = () => api('reveal-all').catch((e) => setStatus(e.message, true));
     const nextRd = document.getElementById('fp-next-rd');
-    if (nextRd) nextRd.onclick = () => api('next-round').catch(() => {});
+    if (nextRd) nextRd.onclick = () => api('next-round').catch((e) => setStatus(e.message, true));
+    const tieBtn = document.getElementById('fp-tiebreaker');
+    if (tieBtn) tieBtn.onclick = () => api('tiebreaker').catch((e) => setStatus(e.message, true));
     const playAgain = document.getElementById('fp-play-again');
-    if (playAgain) playAgain.onclick = () => api('reset').catch(() => {});
+    if (playAgain) {
+      playAgain.onclick = () =>
+        api('reset')
+          .then(() => setStatus('🔄 Ready for a brand-new game!', false))
+          .catch((e) => setStatus(e.message, true));
+    }
 
     // Live Crowd Reactions
     document.querySelectorAll('[data-react]').forEach((btn) => {
@@ -1181,13 +1215,19 @@ window.HolidayFeudPhone = (function () {
     const fhRevAll = document.getElementById('fh-reveal-all');
     if (fhRevAll) fhRevAll.onclick = () => api('reveal-all').catch(() => {});
     const fhSkip = document.getElementById('fh-skip');
-    if (fhSkip) fhSkip.onclick = () => api('skip-question').catch(() => {});
+    if (fhSkip) fhSkip.onclick = () => api('skip-question').catch((e) => setStatus(e.message, true));
+    const fhAwardT1 = document.getElementById('fh-award-t1');
+    if (fhAwardT1) fhAwardT1.onclick = () => api('award-round', { teamId: 'team-1' }).catch((e) => setStatus(e.message, true));
+    const fhAwardT2 = document.getElementById('fh-award-t2');
+    if (fhAwardT2) fhAwardT2.onclick = () => api('award-round', { teamId: 'team-2' }).catch((e) => setStatus(e.message, true));
     const fhNextRd = document.getElementById('fh-next-rd');
-    if (fhNextRd) fhNextRd.onclick = () => api('next-round').catch(() => {});
+    if (fhNextRd) fhNextRd.onclick = () => api('next-round').catch((e) => setStatus(e.message, true));
+    const fhTie = document.getElementById('fh-tiebreaker');
+    if (fhTie) fhTie.onclick = () => api('tiebreaker').catch((e) => setStatus(e.message, true));
     const fhDraft = document.getElementById('fh-draft');
-    if (fhDraft) fhDraft.onclick = () => api('auto-draft').catch(() => {});
+    if (fhDraft) fhDraft.onclick = () => api('auto-draft').catch((e) => setStatus(e.message, true));
     const fhClear = document.getElementById('fh-clear-teams');
-    if (fhClear) fhClear.onclick = () => api('clear-teams').catch(() => {});
+    if (fhClear) fhClear.onclick = () => api('clear-teams').catch((e) => setStatus(e.message, true));
     document.querySelectorAll('[data-fh-pick-char]').forEach((btn) => {
       btn.onclick = async () => {
         const charId = btn.dataset.fhPickChar;
@@ -1212,35 +1252,40 @@ window.HolidayFeudPhone = (function () {
       fhStart.onclick = () => {
         const team1Name = document.getElementById('fh-rename-t1')?.value.trim();
         const team2Name = document.getElementById('fh-rename-t2')?.value.trim();
-        api('start', { team1Name, team2Name }).catch(() => {});
+        api('start', { team1Name, team2Name }).catch((e) => setStatus(e.message, true));
       };
     }
     const fhMode = document.getElementById('fh-mode-toggle');
     if (fhMode) {
       fhMode.onclick = () =>
-        api('config', { judgeMode: feudState.judgeMode === 'host' ? 'hybrid' : 'host' }).catch(() => {});
+        api('config', { judgeMode: feudState.judgeMode === 'host' ? 'hybrid' : 'host' }).catch((e) => setStatus(e.message, true));
     }
     const fhFm = document.getElementById('fh-fast-money');
-    if (fhFm) fhFm.onclick = () => api('fast-money/start').catch(() => {});
+    if (fhFm) fhFm.onclick = () => api('fast-money/start').catch((e) => setStatus(e.message, true));
     const fhFmP1 = document.getElementById('fh-fm-p1');
-    if (fhFmP1) fhFmP1.onclick = () => api('fast-money/begin-turn', { playerNum: 1 }).catch(() => {});
+    if (fhFmP1) fhFmP1.onclick = () => api('fast-money/begin-turn', { playerNum: 1 }).catch((e) => setStatus(e.message, true));
     const fhFmP2 = document.getElementById('fh-fm-p2');
-    if (fhFmP2) fhFmP2.onclick = () => api('fast-money/begin-turn', { playerNum: 2 }).catch(() => {});
+    if (fhFmP2) fhFmP2.onclick = () => api('fast-money/begin-turn', { playerNum: 2 }).catch((e) => setStatus(e.message, true));
     const fhFmStop = document.getElementById('fh-fm-stop');
-    if (fhFmStop) fhFmStop.onclick = () => api('fast-money/finish-turn').catch(() => {});
+    if (fhFmStop) fhFmStop.onclick = () => api('fast-money/finish-turn').catch((e) => setStatus(e.message, true));
     const fhFmRev1 = document.getElementById('fh-fm-rev1');
-    if (fhFmRev1) fhFmRev1.onclick = () => api('fast-money/reveal', { revealAll: false }).catch(() => {});
+    if (fhFmRev1) fhFmRev1.onclick = () => api('fast-money/reveal', { revealAll: false }).catch((e) => setStatus(e.message, true));
     const fhFmRevAll = document.getElementById('fh-fm-revall');
-    if (fhFmRevAll) fhFmRevAll.onclick = () => api('fast-money/reveal', { revealAll: true }).catch(() => {});
+    if (fhFmRevAll) fhFmRevAll.onclick = () => api('fast-money/reveal', { revealAll: true }).catch((e) => setStatus(e.message, true));
     const fhFinish = document.getElementById('fh-finish');
-    if (fhFinish) fhFinish.onclick = () => api('finish').catch(() => {});
+    if (fhFinish) fhFinish.onclick = () => api('finish').catch((e) => setStatus(e.message, true));
 
     for (const id of ['fh-reset-lobby', 'fh-reset-lobby2']) {
       const el = document.getElementById(id);
-      if (el) el.onclick = () => api('reset').catch(() => {});
+      if (el) {
+        el.onclick = () =>
+          api('reset')
+            .then(() => setStatus('🔄 Back in Lobby — edit teams or tap Start Round 1!', false))
+            .catch((e) => setStatus(e.message, true));
+      }
     }
     const fhClose = document.getElementById('fh-close-tv');
-    if (fhClose) fhClose.onclick = () => api('close').catch(() => {});
+    if (fhClose) fhClose.onclick = () => api('close').catch((e) => setStatus(e.message, true));
 
     const fhAiBtn = document.getElementById('fh-ai-create');
     if (fhAiBtn) {
@@ -1271,6 +1316,17 @@ window.HolidayFeudPhone = (function () {
     render();
   }
 
+  async function pullLatestFeud() {
+    try {
+      const res = await fetch(`/api/feud?village=${encodeURIComponent(ctx.villageSlug)}`, { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.feud && (!feudState || data.feud.updatedAt !== feudState.updatedAt)) {
+        await onSync(data.feud);
+      }
+    } catch (_) {}
+  }
+
   function init(options) {
     ctx = { ...ctx, ...options };
     try {
@@ -1280,6 +1336,11 @@ window.HolidayFeudPhone = (function () {
       feudState = options.initialFeud;
       render();
     }
+    // Bulletproof 3s fallback poll + instant resync when iPhone wakes up from sleep!
+    setInterval(pullLatestFeud, 3000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) pullLatestFeud();
+    });
   }
 
   return { init, onSync, render };
