@@ -343,6 +343,22 @@
     });
     districtNav.appendChild(hearthPill);
 
+    // Quick button to gather the entire cast from all neighborhoods onto the current scene!
+    const gatherPill = document.createElement('button');
+    gatherPill.type = 'button';
+    gatherPill.className = 'district-pill';
+    gatherPill.id = 'btn-gather-cast';
+    gatherPill.title = 'Bring everyone in the village to this neighborhood!';
+    gatherPill.textContent = '📣 Gather All';
+    gatherPill.addEventListener('click', () => {
+      if (isInterior) return showBanner('🔥 Everyone is already cozy inside the Hearth!', 2200);
+      gatherCastToDistrict(activeDistrict, { force: true });
+      window.HolidayAudio.playArrival();
+      spawnSparkleBurst(50, 74, 28);
+      showBanner(`🎉 Everyone gathered at ${districts[activeDistrict]?.name || 'this district'}! ✨`, 2800);
+    });
+    districtNav.appendChild(gatherPill);
+
     wireDistrictHotspots();
 
     // Reposition all characters to match updated panorama track width!
@@ -363,7 +379,8 @@
         window.HolidayAudio.playGiggleChime();
         spawnSparkleBurst(74, 78, 22, ['#cceeff', '#ffffff', '#ffe291']);
         for (const entry of charDomMap.values()) {
-          if (districtIndexForX(entry.char.x) === 0 && entry.char.x > 55) triggerCharacterAction(entry.char.id, 'spin');
+          const p = getVisiblePos(entry);
+          if (districtIndexForX(p.x) === 0 && p.x > 55) triggerCharacterAction(entry.char.id, 'spin');
         }
         showBanner('⛸️ Twirling on the Skating Pond!', 2400);
       };
@@ -424,8 +441,68 @@
     }
   }
 
+  function getVisiblePos(entry) {
+    if (entry?.overridePos) return entry.overridePos;
+    return { x: entry.char.x, y: entry.char.y };
+  }
+
+  function clearCastOverrides({ instant = true } = {}) {
+    for (const entry of charDomMap.values()) {
+      if (entry.overridePos) {
+        entry.overridePos = null;
+        entry.overrideZone = null;
+        positionCharNodes(entry, { instant });
+      }
+    }
+  }
+
+  function gatherCastToDistrict(distIdx, { force = false } = {}) {
+    const d = districts[distIdx];
+    const entries = [...charDomMap.values()];
+    if (!d || !entries.length) return false;
+
+    const nativeCount = entries.filter((e) => districtIndexForX(e.char.x) === distIdx).length;
+    if (!force && nativeCount > 0) {
+      clearCastOverrides({ instant: true });
+      return false;
+    }
+
+    const zones = Array.isArray(d.zones) && d.zones.length
+      ? d.zones
+      : [{ xMin: distIdx * 100 + 16, xMax: distIdx * 100 + 84, yMin: 74, yMax: 88 }];
+
+    // Spread characters evenly across this district's foreground zones with clean spacing!
+    const xStart = Math.min(...zones.map((z) => z.xMin));
+    const xEnd = Math.max(...zones.map((z) => z.xMax));
+    const span = Math.max(24, xEnd - xStart);
+    const total = entries.length;
+
+    entries.forEach((entry, i) => {
+      if (!force && districtIndexForX(entry.char.x) === distIdx) {
+        entry.overridePos = null;
+        entry.overrideZone = null;
+        positionCharNodes(entry, { instant: true });
+        return;
+      }
+      const zone = zones[i % zones.length];
+      const frac = total === 1 ? 0.5 : (i + 0.5) / total;
+      const x = +(xStart + span * frac).toFixed(2);
+      const y = +Math.min(89, Math.max(73, (zone.yMin + zone.yMax) / 2 + ((i % 2) ? 3.5 : -2))).toFixed(2);
+      entry.overridePos = { x, y };
+      entry.overrideZone = {
+        xMin: Math.max(xStart, x - 9),
+        xMax: Math.min(xEnd, x + 9),
+        yMin: zone.yMin,
+        yMax: zone.yMax,
+      };
+      positionCharNodes(entry, { instant: true });
+    });
+    return true;
+  }
+
   function goToDistrict(target, { quiet = false } = {}) {
     const count = Math.max(1, districts.length);
+    let castFollowed = false;
     if (target === 'interior') {
       isInterior = true;
       stageViewport.classList.add('mode-interior');
@@ -434,10 +511,12 @@
       activeDistrict = Math.max(0, Math.min(count - 1, Number(target) || 0));
       stageViewport.classList.remove('mode-interior');
       panoramaTrack.style.transform = `translate3d(-${(activeDistrict * 100) / count}%, 0, 0)`;
+      castFollowed = gatherCastToDistrict(activeDistrict, { force: false });
     }
 
     districtNav.querySelectorAll('.district-pill').forEach((p) => {
       const val = p.dataset.district;
+      if (!val) return;
       const active = isInterior ? val === 'interior' : Number(val) === activeDistrict;
       p.classList.toggle('is-active', active);
     });
@@ -449,7 +528,15 @@
 
     if (!quiet) {
       if (isInterior) showBanner('🔥 Cozy inside the Gingerbread Hearth!', 2200);
-      else if (districts[activeDistrict]) showBanner(`${districts[activeDistrict].emoji || '✨'} ${districts[activeDistrict].name}`, 2000);
+      else if (districts[activeDistrict]) {
+        const d = districts[activeDistrict];
+        showBanner(
+          castFollowed
+            ? `${d.emoji || '✨'} ${d.name} — the crew tagged along! ✨`
+            : `${d.emoji || '✨'} ${d.name}`,
+          2400
+        );
+      }
     }
   }
 
@@ -531,16 +618,21 @@
     return Math.round(baseSize * depthFactor * (customScale || 1));
   }
 
-  function positionCharNodes(entry) {
-    const char = entry.char;
+  function positionCharNodes(entry, { instant = false } = {}) {
+    const pos = getVisiblePos(entry);
     const count = Math.max(1, districts.length);
-    entry.panoEl.style.left = `${(char.x / count).toFixed(3)}%`;
-    entry.panoEl.style.top = `${char.y}%`;
-    entry.panoEl.style.zIndex = String(Math.max(10, Math.min(90, Math.round(char.y))));
+    if (instant) entry.panoEl.style.transition = 'none';
+    entry.panoEl.style.left = `${(pos.x / count).toFixed(3)}%`;
+    entry.panoEl.style.top = `${pos.y}%`;
+    entry.panoEl.style.zIndex = String(Math.max(10, Math.min(90, Math.round(pos.y))));
+    if (instant) {
+      void entry.panoEl.offsetWidth;
+      entry.panoEl.style.transition = '';
+    }
 
-    const localX = ((char.x % 100) + 100) % 100;
+    const localX = ((pos.x % 100) + 100) % 100;
     const ix = 14 + (localX / 100) * 72;
-    const iy = ix > 34 && ix < 66 ? 83 + (((char.y - 60) / 35) * 6) : 77 + (((char.y - 60) / 35) * 10);
+    const iy = ix > 34 && ix < 66 ? 83 + (((pos.y - 60) / 35) * 6) : 77 + (((pos.y - 60) / 35) * 10);
     entry.intEl.style.left = `${ix.toFixed(2)}%`;
     entry.intEl.style.top = `${iy.toFixed(2)}%`;
     entry.intEl.style.zIndex = String(Math.max(10, Math.min(90, Math.round(iy))));
@@ -565,7 +657,7 @@
       attachCharInteractions(intEl, char.id, true);
       intLayer.appendChild(intEl);
 
-      entry = { panoEl, intEl, char, strollTimer: null, animTimers: [] };
+      entry = { panoEl, intEl, char, overridePos: null, overrideZone: null, strollTimer: null, animTimers: [] };
       charDomMap.set(char.id, entry);
       scheduleGentleStroll(char.id);
     } else {
@@ -581,6 +673,7 @@
     positionCharNodes(entry);
 
     if (isNew) {
+      clearCastOverrides({ instant: true });
       const targetDist = districtIndexForX(char.x);
       if (!isInterior && targetDist !== activeDistrict) goToDistrict(targetDist, { quiet: true });
       spawnSparkleBurst(worldXToViewportPercent(char.x), char.y - 12, 30);
@@ -601,7 +694,8 @@
         entry.intEl.classList.remove('is-entering');
       }, 1100);
     } else if (celebrateText) {
-      spawnSparkleBurst(worldXToViewportPercent(char.x), char.y - 12, 24);
+      const pos = getVisiblePos(entry);
+      spawnSparkleBurst(worldXToViewportPercent(pos.x), pos.y - 12, 24);
       window.HolidayAudio.playGiggleChime();
       showBanner(celebrateText, 3600);
     }
@@ -630,10 +724,16 @@
         scheduleGentleStroll(id);
         return;
       }
-      const zone = window.PuppetRenderer.findById(catalog.zones, current.char.zone);
-      if (zone) {
-        current.char.x = Math.max(zone.xMin, Math.min(zone.xMax, current.char.x + (Math.random() - 0.5) * 7));
-        current.char.y = Math.max(zone.yMin, Math.min(zone.yMax, current.char.y + (Math.random() - 0.5) * 3.5));
+      if (current.overridePos && current.overrideZone) {
+        const z = current.overrideZone;
+        current.overridePos.x = Math.max(z.xMin, Math.min(z.xMax, current.overridePos.x + (Math.random() - 0.5) * 6));
+        current.overridePos.y = Math.max(z.yMin, Math.min(z.yMax, current.overridePos.y + (Math.random() - 0.5) * 3));
+      } else {
+        const zone = window.PuppetRenderer.findById(catalog.zones, current.char.zone);
+        if (zone) {
+          current.char.x = Math.max(zone.xMin, Math.min(zone.xMax, current.char.x + (Math.random() - 0.5) * 7));
+          current.char.y = Math.max(zone.yMin, Math.min(zone.yMax, current.char.y + (Math.random() - 0.5) * 3.5));
+        }
       }
       for (const el of [current.panoEl, current.intEl]) {
         const rig = el.querySelector('.puppet-rig');
@@ -682,7 +782,13 @@
         const x = +(activeDistrict * 100 + viewX).toFixed(2);
         const y = +Math.max(58, Math.min(94, ((e.clientY - rect.top) / rect.height) * 100)).toFixed(2);
         const entry = charDomMap.get(id);
-        if (entry) { entry.char.x = x; entry.char.y = y; positionCharNodes(entry); }
+        if (entry) {
+          entry.overridePos = null;
+          entry.overrideZone = null;
+          entry.char.x = x;
+          entry.char.y = y;
+          positionCharNodes(entry);
+        }
         fetch(`/api/characters/${encodeURIComponent(id)}?village=${encodeURIComponent(villageSlug)}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
@@ -725,7 +831,8 @@
     entry.animTimers.forEach((t) => clearTimeout(t));
     entry.animTimers = [];
 
-    const distIdx = districtIndexForX(entry.char.x);
+    const pos = getVisiblePos(entry);
+    const distIdx = districtIndexForX(pos.x);
     if (!isInterior && distIdx !== activeDistrict && !autoDirector && action !== 'snowball') {
       goToDistrict(distIdx, { quiet: true });
     }
@@ -738,7 +845,7 @@
       window.HolidayAudio.playGiggleChime();
     }
 
-    const vx = worldXToViewportPercent(entry.char.x);
+    const vx = worldXToViewportPercent(pos.x);
 
     if (action === 'snowball') {
       let targetEntry = targetId && targetId !== 'frosty' ? charDomMap.get(targetId) : null;
@@ -747,14 +854,15 @@
         if (others.length) targetEntry = others[Math.floor(Math.random() * others.length)];
       }
 
-      const targetVx = targetEntry
-        ? worldXToViewportPercent(targetEntry.char.x)
+      const targetPos = targetEntry ? getVisiblePos(targetEntry) : null;
+      const targetVx = targetPos
+        ? worldXToViewportPercent(targetPos.x)
         : targetId === 'frosty'
           ? 89
           : vx > 50 ? 22 : 78;
-      const targetY = targetEntry ? targetEntry.char.y : 74;
+      const targetY = targetPos ? targetPos.y : 74;
 
-      launchSnowball(vx, entry.char.y, targetVx, targetY, () => {
+      launchSnowball(vx, pos.y, targetVx, targetY, () => {
         // Playful target reaction on snowball hit!!
         if (targetEntry) {
           const tRoots = [targetEntry.panoEl.querySelector('.puppet-root'), targetEntry.intEl.querySelector('.puppet-root')].filter(Boolean);
@@ -777,7 +885,7 @@
       roots.forEach((r) => r.setPose && r.setPose('wave'));
       window.HolidayAudio.playGiggleChime();
     } else if (action === 'dance') {
-      spawnMusicalNotes(vx, entry.char.y - 18, 6);
+      spawnMusicalNotes(vx, pos.y - 18, 6);
       ['dance', 'idle', 'dance', 'wave', 'dance', 'idle'].forEach((pose, idx) => {
         entry.animTimers.push(setTimeout(() => roots.forEach((r) => r.setPose && r.setPose(pose)), idx * 520));
       });
@@ -791,7 +899,7 @@
         void rig.offsetWidth;
         rig.classList.add(cls);
       });
-      spawnSparkleBurst(vx, entry.char.y - 12, 16);
+      spawnSparkleBurst(vx, pos.y - 12, 16);
       entry.animTimers.push(
         setTimeout(() => {
           rigs.forEach((rig) => { rig.classList.remove(cls); rig.classList.add('is-idle'); });
@@ -857,6 +965,7 @@
 
   function triggerOpryJam() {
     if (!isInterior && activeDistrict !== 1) goToDistrict(1, { quiet: true });
+    if (!isInterior) gatherCastToDistrict(1, { force: true });
     showBanner('🎸 LIVE AT THE NORTH POLE OPRY! Holiday Jam! 🎶', 4400);
     window.HolidayAudio.playOpryJam();
     spawnMusicalNotes(78, 52, 14);
@@ -1180,12 +1289,17 @@
     if (bg) g.drawImage(bg, pad, pad, sw, sh);
 
     const visibleChars = [...(appState?.characters || [])]
-      .filter((ch) => isInterior || districtIndexForX(ch.x) === activeDistrict)
+      .map((ch) => {
+        const e = charDomMap.get(ch.id);
+        const p = e ? getVisiblePos(e) : { x: ch.x, y: ch.y };
+        return { ch, x: p.x, y: p.y };
+      })
+      .filter((item) => isInterior || districtIndexForX(item.x) === activeDistrict)
       .sort((a, b) => a.y - b.y);
 
-    for (const ch of visibleChars) {
-      const vx = isInterior ? 14 + (((ch.x % 100) + 100) % 100 / 100) * 72 : ch.x - activeDistrict * 100;
-      const vy = isInterior ? (vx > 34 && vx < 66 ? 83 + (((ch.y - 60) / 35) * 6) : 77 + (((ch.y - 60) / 35) * 10)) : ch.y;
+    for (const { ch, x, y } of visibleChars) {
+      const vx = isInterior ? 14 + (((x % 100) + 100) % 100 / 100) * 72 : x - activeDistrict * 100;
+      const vy = isInterior ? (vx > 34 && vx < 66 ? 83 + (((y - 60) / 35) * 6) : 77 + (((y - 60) / 35) * 10)) : y;
       const px = pad + (vx / 100) * sw;
       const py = pad + (vy / 100) * sh;
       const depthFactor = 0.72 + ((Math.max(60, Math.min(94, vy)) - 60) / 34) * 0.42;
@@ -1271,6 +1385,15 @@
     }
 
     if (msg.type === 'character:updated') {
+      const prev = appState.characters.find((c) => c.id === msg.character.id);
+      const zoneMoved = Boolean(prev && prev.zone !== msg.character.zone);
+      if (zoneMoved) {
+        const existingEntry = charDomMap.get(msg.character.id);
+        if (existingEntry) {
+          existingEntry.overridePos = null;
+          existingEntry.overrideZone = null;
+        }
+      }
       const idx = appState.characters.findIndex((c) => c.id === msg.character.id);
       if (idx >= 0) appState.characters[idx] = msg.character;
       else appState.characters.push(msg.character);
