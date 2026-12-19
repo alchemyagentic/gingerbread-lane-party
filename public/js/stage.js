@@ -782,10 +782,118 @@
     }, delay);
   }
 
+  const alphaCache = new Map();
+  function getAlphaMap(img) {
+    if (!img || !img.complete || !img.naturalWidth || !img.naturalHeight) return null;
+    const key = img.currentSrc || img.src;
+    if (!key) return null;
+    if (alphaCache.has(key)) return alphaCache.get(key);
+    try {
+      const w = 64;
+      const h = Math.max(32, Math.round((img.naturalHeight / img.naturalWidth) * w));
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const cctx = c.getContext('2d', { willReadFrequently: true });
+      cctx.drawImage(img, 0, 0, w, h);
+      const data = cctx.getImageData(0, 0, w, h).data;
+      const entry = { w, h, data };
+      alphaCache.set(key, entry);
+      return entry;
+    } catch (_) {
+      alphaCache.set(key, null);
+      return null;
+    }
+  }
+
+  function isOpaqueAtPoint(charEl, clientX, clientY) {
+    const img = charEl.querySelector('.puppet-ai-img');
+    if (!img) return false;
+    const rect = img.getBoundingClientRect();
+    if (!rect.width || !rect.height) return false;
+    const map = getAlphaMap(img);
+    if (!map) return false;
+    const natRatio = img.naturalWidth / img.naturalHeight;
+    const boxRatio = rect.width / rect.height;
+    let drawW = rect.width;
+    let drawH = rect.height;
+    if (natRatio > boxRatio) {
+      drawH = rect.width / natRatio;
+    } else {
+      drawW = rect.height * natRatio;
+    }
+    // object-position: center bottom
+    const drawLeft = rect.left + (rect.width - drawW) / 2;
+    const drawTop = rect.bottom - drawH;
+    const u = (clientX - drawLeft) / drawW;
+    const v = (clientY - drawTop) / drawH;
+    if (u < 0 || u >= 1 || v < 0 || v >= 1) return false;
+    const px = Math.min(map.w - 1, Math.max(0, Math.floor(u * map.w)));
+    const py = Math.min(map.h - 1, Math.max(0, Math.floor(v * map.h)));
+    // Check a small 3x3 neighborhood so thin fingers/edges still feel crisp & forgiving
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = px + dx;
+        const ny = py + dy;
+        if (nx >= 0 && nx < map.w && ny >= 0 && ny < map.h) {
+          if (map.data[(ny * map.w + nx) * 4 + 3] > 24) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function resolveHitCharId(clientX, clientY, fallbackId) {
+    const stack = document.elementsFromPoint ? document.elementsFromPoint(clientX, clientY) : [];
+    // 1. Direct click on a character's nameplate ALWAYS wins!
+    for (const el of stack) {
+      if (el.classList && el.classList.contains('puppet-nameplate')) {
+        const host = el.closest('.stage-char');
+        if (host?.dataset?.id) return host.dataset.id;
+      }
+    }
+    // 2. Gather unique stacked .stage-char elements in exact visual front-to-back order
+    const seen = new Set();
+    const candidates = [];
+    for (const el of stack) {
+      const host = el.classList && el.classList.contains('stage-char') ? el : el.closest?.('.stage-char');
+      if (host?.dataset?.id && !seen.has(host.dataset.id)) {
+        seen.add(host.dataset.id);
+        candidates.push(host);
+      }
+    }
+    // 3. First candidate with an actual opaque painted pixel under the cursor wins!
+    for (const host of candidates) {
+      if (isOpaqueAtPoint(host, clientX, clientY)) {
+        return host.dataset.id;
+      }
+    }
+    // 4. Fallback: closest character body center among stacked candidates
+    let bestId = fallbackId;
+    let bestDist = Infinity;
+    for (const host of candidates) {
+      const r = host.getBoundingClientRect();
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height * 0.56;
+      const d = Math.hypot(clientX - cx, clientY - cy);
+      if (d < bestDist) {
+        bestDist = d;
+        bestId = host.dataset.id;
+      }
+    }
+    return bestId;
+  }
+
   function attachCharInteractions(wrapper, id, inInterior) {
     let dragging = false, moved = false, startX = 0, startY = 0;
+    let activeId = id;
+    let activeWrapper = wrapper;
+
     wrapper.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
+      activeId = resolveHitCharId(e.clientX, e.clientY, id);
+      const targetEntry = charDomMap.get(activeId);
+      activeWrapper = targetEntry ? (inInterior ? targetEntry.intEl : targetEntry.panoEl) : wrapper;
       dragging = true; moved = false; startX = e.clientX; startY = e.clientY;
       wrapper.setPointerCapture(e.pointerId);
     });
@@ -793,26 +901,26 @@
       if (!dragging) return;
       if (Math.hypot(e.clientX - startX, e.clientY - startY) > 6) {
         moved = true;
-        wrapper.classList.add('is-dragging');
+        activeWrapper.classList.add('is-dragging');
       }
       if (!moved || inInterior) return;
       const rect = stageViewport.getBoundingClientRect();
       const viewX = Math.max(4, Math.min(96, ((e.clientX - rect.left) / rect.width) * 100));
       const worldX = activeDistrict * 100 + viewX;
       const y = Math.max(58, Math.min(94, ((e.clientY - rect.top) / rect.height) * 100));
-      wrapper.style.left = `${(worldX / Math.max(1, districts.length)).toFixed(3)}%`;
-      wrapper.style.top = `${y}%`;
+      activeWrapper.style.left = `${(worldX / Math.max(1, districts.length)).toFixed(3)}%`;
+      activeWrapper.style.top = `${y}%`;
     });
     wrapper.addEventListener('pointerup', (e) => {
       if (!dragging) return;
       dragging = false;
-      wrapper.classList.remove('is-dragging');
+      activeWrapper.classList.remove('is-dragging');
       if (moved && !inInterior) {
         const rect = stageViewport.getBoundingClientRect();
         const viewX = Math.max(4, Math.min(96, ((e.clientX - rect.left) / rect.width) * 100));
         const x = +(activeDistrict * 100 + viewX).toFixed(2);
         const y = +Math.max(58, Math.min(94, ((e.clientY - rect.top) / rect.height) * 100)).toFixed(2);
-        const entry = charDomMap.get(id);
+        const entry = charDomMap.get(activeId);
         if (entry) {
           entry.overridePos = null;
           entry.overrideZone = null;
@@ -820,13 +928,13 @@
           entry.char.y = y;
           positionCharNodes(entry);
         }
-        fetch(`/api/characters/${encodeURIComponent(id)}?village=${encodeURIComponent(villageSlug)}`, {
+        fetch(`/api/characters/${encodeURIComponent(activeId)}?village=${encodeURIComponent(villageSlug)}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ x, y, village: villageSlug }),
         }).catch(() => {});
       } else {
-        openSpotlight(id, 'poses');
+        openSpotlight(activeId, 'poses');
       }
     });
   }
