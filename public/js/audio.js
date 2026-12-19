@@ -191,16 +191,23 @@ class HolidayAudio {
     });
   }
 
-  // Live ElevenLabs Santa Welcome Announcement on Big TV (when music/sound is active!)
-  async playAnnouncement(text) {
-    if (this.muted || !this.musicPlaying || !text) return;
+  // Live ElevenLabs Santa Welcome & Gift-Drop Announcement on Big TV!
+  async playAnnouncement(text, { allowWhenMusicOff = false, fallbackFn = null } = {}) {
+    if (this.muted || !text) return;
+    if (!allowWhenMusicOff && !this.musicPlaying) return;
+    if (window.SantaLiveVoice && typeof window.SantaLiveVoice.isActive === 'function' && window.SantaLiveVoice.isActive()) {
+      return;
+    }
     try {
       const res = await fetch('/api/tts/announce', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text }),
       });
-      if (!res.ok) return;
+      if (!res.ok) {
+        if (typeof fallbackFn === 'function') fallbackFn();
+        return;
+      }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       if (this.announcerEl) {
@@ -215,9 +222,14 @@ class HolidayAudio {
         this.duckMusic(false);
       };
       a.onended = cleanup;
-      a.onerror = cleanup;
+      a.onerror = () => {
+        cleanup();
+        if (typeof fallbackFn === 'function') fallbackFn();
+      };
       a.play().catch(cleanup);
-    } catch (_) {}
+    } catch (_) {
+      if (typeof fallbackFn === 'function') fallbackFn();
+    }
   }
 
   trackKeyForDistrict(districtId) {

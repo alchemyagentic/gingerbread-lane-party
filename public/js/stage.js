@@ -561,7 +561,20 @@
         ) return;
         directorCycles++;
         goToDistrict((activeDistrict + 1) % Math.max(1, districts.length), { quiet: true });
-        if (directorCycles % 5 === 0) triggerGiftDrop();
+        const santaBusy =
+          window.SantaLiveVoice && typeof window.SantaLiveVoice.isActive === 'function' && window.SantaLiveVoice.isActive();
+        if (directorCycles % 10 === 0 && !santaBusy) {
+          triggerGiftDrop();
+        } else if (directorCycles % 6 === 0) {
+          const cast = [...charDomMap.values()];
+          if (cast.length) {
+            const pick = cast[Math.floor(Math.random() * cast.length)];
+            const moves = ['wave', 'dance'];
+            triggerCharacterAction(pick.char.id, moves[Math.floor(Math.random() * moves.length)]);
+          } else {
+            triggerTreeSparkle();
+          }
+        }
       }, 10500);
     }
   }
@@ -943,10 +956,53 @@
     }, 520);
   }
 
+  let giftDropDeck = [];
+  function pickSantaGiftDropLine() {
+    const chars = appState?.characters || [];
+    const people = chars.filter((c) => c.subjectType !== 'pet');
+    const pets = chars.filter((c) => c.subjectType === 'pet');
+    const guest = people.length ? people[Math.floor(Math.random() * people.length)].name : 'y’all';
+    const pet = pets.length ? pets[Math.floor(Math.random() * pets.length)].name : 'the pups';
+    const party = appState?.partyTitle || 'Langtry and Friends';
+    const templates = [
+      () => `Ho Ho Ho! Incoming presents for ${party} — watch your heads down there, ${guest}!`,
+      () => `Special North Pole airmail! Somebody tell ${pet} those glowing boxes are NOT chew toys!`,
+      () => `Ho Ho Ho! Rudolph just tried Nashville hot chicken and went supersonic — catch those gifts, y’all!`,
+      () => `Santa’s judging the ugly sweaters from twenty thousand feet — honestly, ${guest}, ten out of ten!`,
+      () => `Ho Ho Ho! Dasher accidentally bumped the gift chute over Gingerbread Lane — finders keepers!`,
+      () => `Express delivery straight from Hoboken to the North Pole! Tap those presents before ${pet} steals the ribbons!`,
+      () => `Ho Ho Ho! Put down the eggnog and grab a glowing gift — Santa’s feeling extra generous tonight!`,
+      () => `Breaking sleigh news! Blitzen tried to eat the gingerbread roof, so I’m dropping extra presents as a peace offering!`,
+      () => `Ho Ho Ho! Hey ${guest}, the elves wrapped these twice because somebody’s been peeking under the tree!`,
+      () => `Watch out below, ${party}! Santa’s dropping mystery treats — and yes, extra biscuits for ${pet}!`,
+      () => `Ho Ho Ho! If anybody catches a fruitcake, don’t blame Santa — blame Frosty!`,
+      () => `Special Nashville Opry gift drop! Tap a box in the snow to see what mischief the elves packed tonight!`,
+      () => `Ho Ho Ho! Comet just double-parked the sleigh on the chimney — quick, grab the presents while we’re hovering!`,
+      () => `Merry Christmas, ${guest}! I checked the Nice List twice, squinted real hard, and dropped you a bonus gift anyway!`,
+      () => `Ho Ho Ho! Somebody ask ${pet} who’s a good dog — because Santa just dropped extra holiday magic in the snow!`,
+      () => `Heads up, Gingerbread Lane! I’ve got a sleigh full of surprises and zero patience for boring Christmas parties!`,
+      () => `Ho Ho Ho! The elves bet me ten candy canes that ${guest} can’t tap all five glowing presents in time!`,
+      () => `Incoming joy bomb for ${party}! Don’t just stare at the screen — tap those gifts or hit Santa Live and chat with me!`,
+    ];
+    if (!giftDropDeck.length) {
+      giftDropDeck = templates.map((_, idx) => idx);
+      for (let i = giftDropDeck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [giftDropDeck[i], giftDropDeck[j]] = [giftDropDeck[j], giftDropDeck[i]];
+      }
+    }
+    const idx = giftDropDeck.pop();
+    return templates[idx]();
+  }
+
   function triggerGiftDrop() {
     triggerSantaFlyby();
-    window.HolidayAudio.playSantaHoHoHo();
-    showBanner('🎁 SANTA PRESENT DROP! Tap the glowing gifts in the snow! 🛷', 4800);
+    const dropLine = pickSantaGiftDropLine();
+    window.HolidayAudio.playAnnouncement(dropLine, {
+      allowWhenMusicOff: true,
+      fallbackFn: () => window.HolidayAudio.playSantaHoHoHo(),
+    });
+    showBanner(`🎅 ${dropLine}`, 5200);
 
     const surprises = [
       { msg: '🍪 Giant Gingerbread Cookie Delivery!', fx: () => window.HolidayAudio.playArrival() },
@@ -1340,13 +1396,105 @@
   // =========================================================================
   // 6. WebSockets & Event Wiring
   // =========================================================================
+  let wsReconnectTimer = null;
+  let stateWatchdogTimer = null;
+
+  async function syncLatestStateQuietly() {
+    if (!appState) return;
+    try {
+      const res = await fetch(`/api/state?village=${encodeURIComponent(villageSlug)}`, { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      const nextState = data.state;
+      if (!nextState) return;
+
+      const nextDistricts = data.catalog?.districts || data.districts;
+      const nextZones = data.catalog?.zones || data.zones;
+      if (nextDistricts && nextDistricts.length !== districts.length) {
+        districts = nextDistricts;
+        if (nextZones && catalog) catalog.zones = nextZones;
+        renderDistricts();
+      }
+
+      const prevById = new Map((appState.characters || []).map((c) => [c.id, c]));
+      const nextIds = new Set((nextState.characters || []).map((c) => c.id));
+      let changed = false;
+
+      for (const id of [...charDomMap.keys()]) {
+        if (!nextIds.has(id)) {
+          removeCharacterDom(id);
+          changed = true;
+        }
+      }
+
+      for (const ch of nextState.characters || []) {
+        const prev = prevById.get(ch.id);
+        if (!prev) {
+          renderCharacter(ch, { isNew: true });
+          changed = true;
+        } else if (
+          prev.updatedAt !== ch.updatedAt ||
+          prev.heroUrl !== ch.heroUrl ||
+          prev.sheetStatus !== ch.sheetStatus ||
+          prev.scale !== ch.scale ||
+          prev.x !== ch.x ||
+          prev.y !== ch.y ||
+          prev.zone !== ch.zone
+        ) {
+          renderCharacter(ch);
+          changed = true;
+        }
+      }
+
+      if (changed) {
+        appState = nextState;
+        updateGuestCounters();
+        if (!isEmbed && window.HolidayFeudStage) window.HolidayFeudStage.refreshCast();
+      }
+    } catch (_) {}
+  }
+
+  function scheduleWsReconnect() {
+    if (wsReconnectTimer) return;
+    wsReconnectTimer = setTimeout(() => {
+      wsReconnectTimer = null;
+      connectWs();
+    }, 2500);
+  }
+
   function connectWs() {
+    if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    ws = new WebSocket(`${proto}//${location.host}/ws?village=${encodeURIComponent(villageSlug)}`);
-    ws.onmessage = (evt) => {
+    const sock = new WebSocket(`${proto}//${location.host}/ws?village=${encodeURIComponent(villageSlug)}`);
+    ws = sock;
+    sock.onmessage = (evt) => {
       try { handleServerMessage(JSON.parse(evt.data)); } catch (_) {}
     };
-    ws.onclose = () => setTimeout(connectWs, 2500);
+    sock.onerror = () => {
+      try { sock.close(); } catch (_) {}
+    };
+    sock.onclose = () => {
+      if (ws === sock) ws = null;
+      scheduleWsReconnect();
+    };
+    if (!stateWatchdogTimer) {
+      stateWatchdogTimer = setInterval(() => {
+        if (!ws || ws.readyState !== WebSocket.OPEN) {
+          connectWs();
+        }
+        syncLatestStateQuietly();
+      }, 15000);
+      window.addEventListener('online', () => {
+        connectWs();
+        syncLatestStateQuietly();
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+          connectWs();
+          syncLatestStateQuietly();
+        }
+      });
+    }
   }
 
   function handleServerMessage(msg) {
